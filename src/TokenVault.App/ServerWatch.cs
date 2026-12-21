@@ -96,7 +96,7 @@ internal sealed class ServerTile(ServerEntry entry) : INotifyPropertyChanged
     public ServerEntry Entry => entry;
     public string Initial => Tiles.Initial(entry.Name);
     public Brush Tile => Tiles.For(entry.Host);
-    public string Address => entry.Port == 25565 ? entry.Host : $"{entry.Host}:{entry.Port}";
+    public string Address => entry.Address;
     public string Title => entry.Name == entry.Host ? Address : $"{entry.Name}  ·  {Address}";
     public string ShortTitle => entry.Name == entry.Host ? Address : entry.Name;
     public ImageSource? Icon { get; private set; }

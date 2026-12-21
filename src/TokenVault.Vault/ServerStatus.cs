@@ -8,8 +8,8 @@ using TokenVault.Core;
 
 namespace TokenVault.Vault;
 
-// Unauthenticated status handshake shared by the game broker and launcher. Only the saved address (including
-// its DNS SRV record) chooses a destination. The server's reply never influences any outgoing connection.
+// Unauthenticated status handshake shared by the game broker and launcher. The caller chooses the destination (the broker
+// checks it first, see ConnectionBroker). The server's reply never influences any outgoing connection.
 internal sealed class StatusConnection(TcpClient client, byte[] response, string json) : IDisposable
 {
     public Stream Stream { get; } = client.GetStream();
@@ -17,15 +17,15 @@ internal sealed class StatusConnection(TcpClient client, byte[] response, string
     public string Json { get; } = json;
     public void Dispose() => client.Dispose();
 
-    public static async Task<StatusConnection?> OpenAsync(ServerEntry target, int protocol, string marker, CancellationToken lifetime)
+    public static async Task<StatusConnection?> OpenAsync(ServerRoute route, int protocol, string marker, CancellationToken lifetime)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
-        var remote = new TcpClient { NoDelay = true };
+        TcpClient? remote = null;
         try
         {
-            var endpoint = await ServerResolver.ResolveAsync(target, deadline.Token);
-            await remote.ConnectAsync(endpoint.Host, endpoint.Port, deadline.Token);
+            var (target, endpoint) = (route.Server, route.Endpoint);
+            remote = await route.ConnectAsync(deadline.Token);
             var upstream = remote.GetStream();
             var (host, port) = protocol is -1 or >= 755 ? (target.Host, target.Port) : (endpoint.Host, endpoint.Port);
             await PacketIO.WriteAsync(upstream, PacketIO.Handshake(host + marker, port, 1, protocol), -1, deadline.Token);
@@ -39,7 +39,7 @@ internal sealed class StatusConnection(TcpClient client, byte[] response, string
         }
         catch (Exception ex) when (ex is IOException or SocketException or InvalidDataException or OperationCanceledException or ArgumentException)
         {
-            remote.Dispose();
+            remote?.Dispose();
             lifetime.ThrowIfCancellationRequested();
             return null;
         }
@@ -54,7 +54,14 @@ public sealed record ServerStatus(string Description, string Version, int? Onlin
         target.Validate();
         ct.ThrowIfCancellationRequested();
         // Protocol -1 asks for status without claiming a particular client version (including before installation).
-        using var connection = await StatusConnection.OpenAsync(target, -1, "", ct);
+        ServerRoute route;
+        using (var lookup = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            lookup.CancelAfter(TimeSpan.FromSeconds(6));
+            try { route = await ServerResolver.ResolveAsync(target, lookup.Token); }
+            catch (Exception ex) when (ex is SocketException or ArgumentException || (ex is OperationCanceledException && !ct.IsCancellationRequested)) { return null; }
+        }
+        using var connection = await StatusConnection.OpenAsync(route, -1, "", ct);
         if (connection is null) return null;
         ServerStatus status;
         try

@@ -139,6 +139,35 @@ function Add-SampleLibrary {
 function Step([string]$What, [scriptblock]$Action) {
     try { & $Action } catch { $failures.Add("${What}: $($_.Exception.Message)"); Write-Host "::warning::${What}: $($_.Exception.Message)" }
 }
+# The question before joining a server, with made-up servers (no game or account behind it). Also checks that Join can't be
+# pressed right away, and that the answer is the button that was pressed.
+function Show-JoinPrompt([string]$Kind, [string]$Theme, [string]$Shot, [string]$Answer = 'Block') {
+    $script:proc = Start-Process -FilePath $Exe -ArgumentList '--preview-join', $Kind, $Theme -PassThru
+    [void]$script:proc.Handle # keeps the exit code readable
+    for ($i = 0; $i -lt 300 -and $script:proc.MainWindowHandle -eq 0; $i++) {
+        if ($script:proc.HasExited) { throw "The join prompt closed by itself (code $($script:proc.ExitCode))." }
+        Start-Sleep -Milliseconds 100; $script:proc.Refresh()
+    }
+    $script:window = $A::FromHandle($script:proc.MainWindowHandle)
+    [Win]::SetForegroundWindow($script:proc.MainWindowHandle) | Out-Null
+    $join = Find-Control 'Join'
+    $early = $join.Current.IsEnabled
+    for ($i = 0; $i -lt 50 -and -not $join.Current.IsEnabled; $i++) { Start-Sleep -Milliseconds 100 }
+    $ready = $join.Current.IsEnabled
+    Save-Shot $Shot
+    Invoke-Control $Answer -Wait 0
+    if (-not $script:proc.WaitForExit(5000)) { $script:proc.Kill(); throw "$Answer didn't close the join prompt." }
+    if ($early) { throw 'Join could be pressed as soon as the prompt appeared.' }
+    if (-not $ready) { throw 'Join never became available.' }
+    $expected = if ($Answer -eq 'Join') { 11 } else { 10 }
+    if ($script:proc.ExitCode -ne $expected) { throw "$Answer gave code $($script:proc.ExitCode) instead of $expected." }
+}
+Step 'join new'   { Show-JoinPrompt 'new' 'dark' '26-join-new' 'Join' }
+Step 'join known' { Show-JoinPrompt 'known' 'dark' '27-join-known' }
+Step 'join home'  { Show-JoinPrompt 'home' 'dark' '28-join-home-network' }
+Step 'join long'  { Show-JoinPrompt 'long' 'dark' '29-join-long-address' }
+Step 'join light' { Show-JoinPrompt 'new' 'light' '30-join-light' }
+
 # ---- Dark theme (the default, whatever Windows uses), first run
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme 1 -Type DWord -Force
 Start-App

@@ -60,7 +60,7 @@ public partial class ServerBrowser : UserControl
         try
         {
             var entry = ServerEntry.Parse(ServerAddress.Text);
-            if (settings.Servers.Any(s => s.Host.Equals(entry.Host, StringComparison.OrdinalIgnoreCase) && s.Port == entry.Port))
+            if (settings.Servers.Exists(entry.SameAddress))
             {
                 ShowError("This server is already on your list.");
                 return;
@@ -79,6 +79,14 @@ public partial class ServerBrowser : UserControl
         if (settings is null || sender is not Button { Tag: ServerEntry entry }) return;
         var next = settings.Servers.ToList();
         if (next.Remove(entry) && SaveList(next)) Status?.Invoke($"Removed {entry.Host}");
+    }
+
+    // Undoes "Don't ask again for this server".
+    private void AskAgain_Click(object sender, RoutedEventArgs e)
+    {
+        if (settings is null || sender is not Button { Tag: ServerEntry entry }) return;
+        if (SaveList(settings.Servers.Select(s => s == entry ? s with { SkipAsking = false } : s).ToList()))
+            Status?.Invoke(settings.ConfirmJoins ? $"Token Vault will ask before joining {entry.Address}" : "Turn on \"Ask me before joining a server\" in Settings to be asked every time");
     }
 
     private void CopyAddress_Click(object sender, RoutedEventArgs e)

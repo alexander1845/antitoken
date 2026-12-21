@@ -7,8 +7,9 @@ using TokenVault.Core;
 namespace TokenVault.Launcher;
 
 // ReadDirectories: the parts of the game install the sandbox needs to read (never an install root itself).
+// Routed: the game's server connections go through Token Vault (see GameRoute).
 public sealed record GameLaunch(string MainClass, List<string> JvmArguments, List<string> GameArguments, string ClassPath,
-    List<string> ReadDirectories, int Protocol);
+    List<string> ReadDirectories, int Protocol, bool Routed);
 
 // Turns an installed version (vanilla, Fabric, Quilt, Forge, NeoForge; Minecraft 1.8 and later) into a command line,
 // the way the official launcher reads version JSON files. Versions are looked up in Token Vault's own install first and
@@ -52,6 +53,7 @@ public static class InstalledVersion
             libraries[parts[0] + ":" + parts[1] + (parts.Length > 3 ? ":" + parts[3] : "")] = lib; // later (loader) entries win
         }
         var paths = new List<string>();
+        bool routed = false;
         foreach (var lib in libraries.Values)
         {
             string name = lib["name"]!.GetValue<string>();
@@ -72,6 +74,8 @@ public static class InstalledVersion
                 if (expected is null || !Convert.ToHexString(SHA1.HashData(stream)).Equals(expected, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Authlib doesn't match Mojang's published checksum. Launch refused.");
             }
+            // Per launch, because the gateway's port is; next to the natives, so it is deleted with them.
+            if (!routed && GameRoute.Apply(path, natives, session.GatewayPort) is { } changed) (path, routed) = (changed, true);
             if (!paths.Contains(path, StringComparer.OrdinalIgnoreCase)) paths.Add(path);
         }
         string client = Path.Combine(root, "versions", baseId, baseId + ".jar");
@@ -114,7 +118,7 @@ public static class InstalledVersion
         var read = new List<string> { Path.Combine(root, "libraries"), assetsRoot };
         if (loaderRoot is not null) read.Add(Path.Combine(loaderRoot, "libraries"));
         read.AddRange(versionDirectories);
-        return new(main, jvm, args, cp, read.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), protocol);
+        return new(main, jvm, args, cp, read.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), protocol, routed);
     }
 
     // Network protocol of the client: from the JAR's version.json (1.14+), else the published numbers for older releases.

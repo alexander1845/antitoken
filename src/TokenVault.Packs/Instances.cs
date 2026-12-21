@@ -43,6 +43,9 @@ public sealed partial class Instance
     // Time spent in the game, added up when it closes.
     public long PlayedMinutes { get; set; }
 
+    // Servers that were both in Token Vault's list and in this instance's at the last launch (see ServersFile.Sync).
+    public List<string>? SharedServers { get; set; }
+
     [JsonIgnore] public string Directory => Path.Combine(AppPaths.InstanceRoot, Id);
     [JsonIgnore] public string ModsDirectory => Path.Combine(Directory, "mods");
 

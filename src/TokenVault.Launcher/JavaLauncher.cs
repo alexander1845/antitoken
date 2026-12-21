@@ -4,12 +4,15 @@ using TokenVault.Core;
 
 namespace TokenVault.Launcher;
 
+// The instance's multiplayer list. Shared: see ServersFile.Sync. Save: keeps the new value for the next launch.
+public sealed record ServerListState(IReadOnlyCollection<string>? Shared, Action<List<string>> Save);
+
 [SupportedOSPlatform("windows")]
 public static class JavaLauncher
 {
     // started: called with the game process once it runs (Token Vault uses it to recognise the game's connections).
     public static async Task<int> LaunchAsync(Configuration c, SessionDescriptor session, GameSandbox sandbox, Action<string> log, CancellationToken ct,
-        Action<SandboxedProcess>? started = null, ServerEntry? quickPlay = null)
+        ServerListState servers, Action<SandboxedProcess>? started = null, ServerEntry? quickPlay = null)
     {
         if (session.MinecraftVersion != c.MinecraftVersion || session.ExpiresAt <= DateTimeOffset.UtcNow || session.HttpsPort != c.HttpsPort)
             throw new InvalidDataException("Vault descriptor does not match configuration or has expired.");
@@ -66,9 +69,11 @@ public static class JavaLauncher
             try { sandbox.GrantWrite(skins); }
             catch (Exception ex) when (ex is UserVisibleException or UnauthorizedAccessException or IOException)
             { log("Skin cache unavailable (" + ex.Message + "). The game still starts."); }
-            // The server list points the game at Token Vault's local brokers. No sandboxed process is running
-            // now (each game's job is gone), so nothing can race this write.
-            ServersFile.Write(Path.Combine(game, "servers.dat"), session.Servers);
+            // No sandboxed process is running now (each game's job is gone), so nothing can race this.
+            try { servers.Save(ServersFile.Sync(Path.Combine(game, "servers.dat"), c.Servers, servers.Shared)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { log("Couldn't update the multiplayer list (" + ex.Message + "). The game still starts."); }
+            if (!installed.Routed) log("Warning: this version's networking isn't recognised, so joining servers won't work.");
             // Captures the JVM's console output. Created before the sandbox can write the folder; read back only
             // through this handle, so the sandbox can't redirect what Token Vault reads.
             using var output = new FileStream(Path.Combine(run, "output.log"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite);
@@ -107,7 +112,7 @@ public static class JavaLauncher
             arguments.Add(installed.MainClass);
             arguments.AddRange(installed.GameArguments);
             if (quickPlay is not null)
-                arguments.AddRange(ServersFile.QuickPlayArguments(c.Servers, session.Servers, quickPlay, installed.Protocol));
+                arguments.AddRange(ServersFile.QuickPlayArguments(quickPlay, installed.Protocol));
             // No command-line logging, @argfiles, token files, or real-token environment inheritance.
             log($"Starting Minecraft {c.MinecraftVersion} ({GameInstaller.LoaderName(c.Loader)}) in the sandbox{(c.AllowClipboard ? "" : ", clipboard blocked")}.");
             using var process = sandbox.Start(java, arguments, game, environment, c.AllowClipboard, output.SafeFileHandle);

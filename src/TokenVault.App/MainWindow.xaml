@@ -327,7 +327,7 @@
             <TextBlock Text="While you play" Style="{StaticResource Kicker}" Margin="2,24,0,9"/>
             <Border Style="{StaticResource Card}" Padding="18,2">
               <StackPanel>
-                <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Ask me before joining a server" Tag="Stops a mod from joining servers as you.">
+                <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Ask me before joining a server" Tag="Stops a mod from joining servers as you. Even when this is off, you're asked about servers you haven't joined before.">
                   <CheckBox x:Name="ConfirmJoinsSwitch" Style="{StaticResource Switch}" Click="ConfirmJoins_Click" AutomationProperties.Name="Ask me before joining a server"/>
                 </HeaderedContentControl>
                 <Rectangle Style="{StaticResource Rule}"/>

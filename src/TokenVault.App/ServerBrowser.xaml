@@ -19,13 +19,13 @@
       <TextBlock x:Name="Problem" Visibility="Collapsed" Style="{StaticResource Body}" Foreground="{DynamicResource Bad}"
                  Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,12"
-                 Text="Only add servers you trust. They show up in Minecraft's multiplayer list for every instance."/>
+                 Text="You can also add servers in Minecraft. Once you've joined one, it's saved here and shows up in every instance."/>
       <StackPanel x:Name="ServersEmpty" HorizontalAlignment="Center" Margin="0,24,0,0">
         <Border Width="58" Height="58" CornerRadius="16" Background="{DynamicResource AccentTint}">
           <Path Style="{StaticResource Outline}" Data="{StaticResource Servers}" Stroke="{DynamicResource Accent}" Width="28" Height="28"/>
         </Border>
         <TextBlock Text="No servers yet" Style="{StaticResource Title}" HorizontalAlignment="Center" Margin="0,14,0,6"/>
-        <TextBlock Style="{StaticResource Muted}" Text="Add a server above to see who's online and join it in one click."
+        <TextBlock Style="{StaticResource Muted}" Text="Join one in Minecraft under Multiplayer, or add its address above."
                    TextAlignment="Center" MaxWidth="340"/>
       </StackPanel>
 
@@ -70,6 +70,8 @@
                     <TextBlock x:Name="State" Text="{Binding State}" Style="{StaticResource Caption}" TextWrapping="NoWrap"/>
                     <TextBlock Text="{Binding Details}" Style="{StaticResource Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                   </DockPanel>
+                  <Button x:Name="AskAgain" Style="{StaticResource Link}" Content="Joins without asking. Ask me again" FontSize="12" FontWeight="Normal" Visibility="Collapsed"
+                          HorizontalAlignment="Left" Margin="0,4,0,0" Tag="{Binding Entry}" Click="AskAgain_Click"/>
                 </StackPanel>
                 <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE8C8;" FontSize="14" VerticalAlignment="Center"
                         Margin="0,0,6,0" ToolTip="Copy address" AutomationProperties.Name="{Binding Address, StringFormat='Copy {0}'}"
@@ -91,6 +93,9 @@
               </Grid>
             </Border>
             <DataTemplate.Triggers>
+              <DataTrigger Binding="{Binding Entry.SkipAsking}" Value="True">
+                <Setter TargetName="AskAgain" Property="Visibility" Value="Visible"/>
+              </DataTrigger>
               <DataTrigger Binding="{Binding Online}" Value="True">
                 <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Good}"/>
                 <Setter TargetName="State" Property="Foreground" Value="{DynamicResource Good}"/>

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using Microsoft.Win32;
+using TokenVault.Vault;
 
 namespace TokenVault.App;
 
@@ -13,6 +14,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is [PreviewJoin, var kind, var look]) { ShowJoinPreview(kind, look); return; }
         // One vault per Windows session: the local ports and the sandbox profile are shared.
         single = new Mutex(initiallyOwned: true, @"Local\TokenVault.App", out bool first);
         // Restarted by the updater: the previous copy is still closing, so wait for it instead of refusing to start.
@@ -41,6 +43,24 @@ public partial class App : Application
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.IO.InvalidDataException or System.Text.Json.JsonException) { }
         ApplyTheme(theme);
         new MainWindow().Show();
+    }
+
+    // Only shows the join question with made-up servers, for the screenshots and the smoke test in CI. There is no game, no
+    // account and no connection behind it. The exit code says what was pressed.
+    private const string PreviewJoin = "--preview-join";
+    private async void ShowJoinPreview(string kind, string theme)
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        ApplyTheme(theme);
+        var (address, place, isNew) = kind switch
+        {
+            "known" => ("play.example.net", ServerPlace.Internet, false),
+            "home" => ("192.168.1.20", ServerPlace.HomeNetwork, true),
+            "long" => ("survival.eu-west.friends-of-the-valley.play.minecraft-hosting.example.com:25611", ServerPlace.Internet, true),
+            _ => ("smp.example.com", ServerPlace.Internet, true)
+        };
+        var request = new JoinRequest(TokenVault.Core.ServerEntry.Parse(address), place, isNew, TimeSpan.FromSeconds(25));
+        Shutdown(10 + (int)await JoinPrompt.AskAsync(request, "Steve", null, null, CancellationToken.None));
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -267,7 +267,8 @@ public partial class MainWindow : Window
             launch.Protocol = await Task.Run(() => InstalledVersion.Protocol(clientJar, launch.MinecraftVersion));
             // Only the game's own processes may use the local server connections (not other programs or Windows users).
             var origin = new ConnectionOrigin();
-            await using var session = await Task.Run(() => VaultSession.StartAsync(launch, account, AppPaths.AuditLog, cts.Token, Observe, ApproveJoinAsync, origin));
+            await using var session = await Task.Run(() => VaultSession.StartAsync(launch, account, AppPaths.AuditLog, cts.Token, Observe,
+                ApproveJoinAsync, server => Dispatcher.BeginInvoke(() => RememberServer(server)), join, origin));
             liveSession = session;
             RefreshSecurity();
             var game = sandbox;
@@ -277,6 +278,11 @@ public partial class MainWindow : Window
             if (join is not null) Log($"Joining {join.Name} as soon as Minecraft starts.");
             // The sandbox may not confine the mouse itself, so Token Vault holds it in the game window while it's captured.
             CursorLock? cursorLock = null;
+            var serverList = new ServerListState(instance.SharedServers, shared => Dispatcher.BeginInvoke(() =>
+            {
+                instance.SharedServers = shared;
+                try { InstanceStore.Save(instances); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }));
             int code;
             try
             {
@@ -285,8 +291,9 @@ public partial class MainWindow : Window
                     Log(line);
                     if (line.StartsWith("Starting Minecraft", StringComparison.Ordinal))
                         Dispatcher.BeginInvoke(() => LaunchPlaying(instance.Name, account.Profile.Name));
-                }, cts.Token, process =>
+                }, cts.Token, serverList, process =>
                 {
+                    isGameProcess = process.Contains;
                     origin.Allow((client, server) => LoopbackPeers.OwnerOf(client, server) is int pid && process.Contains(pid));
                     cursorLock = CursorLock.Start(process);
                 }, join));
@@ -307,6 +314,7 @@ public partial class MainWindow : Window
             running = null;
             playing = null;
             liveSession = null;
+            isGameProcess = null;
             ConnectionBar.Visibility = Visibility.Collapsed;
             if (updateInstalled) ShowUpdate();
             CloseDialog(false);
@@ -1028,7 +1036,7 @@ public partial class MainWindow : Window
         settings.ConfirmJoins = ConfirmJoinsSwitch.IsChecked == true;
         TrySaveSettings();
         RefreshSecurity();
-        Status(running is not null ? "Applies the next time you press Play" : settings.ConfirmJoins ? "Token Vault will ask before every join" : "Joins no longer need approval");
+        Status(running is not null ? "Applies the next time you press Play" : settings.ConfirmJoins ? "Token Vault will ask before every join" : "Token Vault will only ask about new servers");
     }
 
     private void Clipboard_Click(object sender, RoutedEventArgs e)
@@ -1080,9 +1088,24 @@ public partial class MainWindow : Window
         RefreshHome();
     }
 
+    private volatile Func<int, bool>? isGameProcess;
+
     // Join approval runs in Token Vault's own window, where the sandboxed game can't click.
-    private Task<bool> ApproveJoinAsync(ServerEntry server, CancellationToken ct) =>
-        Dispatcher.InvokeAsync(() => JoinPrompt.AskAsync(server, identity?.Profile.Name ?? "you", ct)).Task.Unwrap();
+    private Task<JoinAnswer> ApproveJoinAsync(JoinRequest request, CancellationToken ct) => Dispatcher.InvokeAsync(() =>
+        JoinPrompt.AskAsync(request, identity?.Profile.Name ?? "you", ServersView.Watch.Servers.FirstOrDefault(s => s.Entry.SameAddress(request.Server))?.Icon,
+            isGameProcess ?? (_ => false), ct)).Task.Unwrap();
+
+    // A server the player just approved, or wants to be asked about again. It joins the list, so it's there next time.
+    private void RememberServer(ServerEntry server)
+    {
+        var next = settings.Clone();
+        if (!next.Remember(server)) { Log("The server list is full, so " + server.Address + " wasn't saved."); return; }
+        try { next.Save(AppPaths.Config); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { Log("Couldn't save " + server.Address + " to the server list. Token Vault will ask about it again next time."); return; }
+        settings.Servers = next.Servers;
+        ServersView.Initialize(settings);
+    }
 
     // Turns the vault's sanitized audit events, live or from its log, into plain-language activity.
     private ActivityItem? Interpret(string message, DateTimeOffset when)
@@ -1100,8 +1123,8 @@ public partial class MainWindow : Window
             ("broker", "failed", var rest) => new("", Brush("Warn"), $"Couldn't join {Server(rest!.Split(':')[0])}", "The server or the connection had a problem. The game's disconnect screen says why."),
             ("broker", "expired", var host) => new("", Brush("Warn"), $"Couldn't join {Server(host!)}", "This game session's sign-in ran out. Close Minecraft and press Play again."),
             ("broker", "ratelimited", var host) => new("", Brush("Warn"), $"Slow down on {Server(host!)}", "Lots of reconnects in a row. Wait a few seconds, then join again."),
-            ("http", _, "join-always-denied") => new("", Brush("Warn"), "Kept a sign-in inside the vault", "The game tried to sign in by itself. That's usually a server added inside Minecraft (add it on the Servers tab instead) or a mod's online feature, which won't work. Nothing was signed in."),
-            ("broker", "foreign", var host) => new("", Brush("Bad"), $"Turned away another program at {Server(host!)}", "Something that isn't Minecraft tried to use your sign-in.", Alert: true),
+            ("http", _, "join-always-denied") => new("", Brush("Warn"), "Kept a sign-in inside the vault", "The game tried to sign in by itself. That's usually a mod's online feature, which won't work here. Nothing was signed in."),
+            ("broker", "foreign", var host) => new("", Brush("Bad"), "Turned away another program", "Something that isn't Minecraft tried to use your sign-in.", Alert: true),
             ("broker", "busy", var host) => new("", Brush("Bad"), $"Turned away a second connection to {Server(host!)}", "One connection at a time. If you didn't just double-join, a mod tried to open another.", Alert: true),
             ("http", _, _) when VaultHistory.IsBlocked(message) =>
                 new("", Brush("Bad"), "Turned away an account change", "The game asked to change something on your account, like your name or skin. The vault doesn't allow that.", Alert: true),
