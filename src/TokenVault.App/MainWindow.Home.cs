@@ -84,23 +84,18 @@ public partial class MainWindow
         RefreshSecurity();
     }
 
-    private void Add_Click(object sender, RoutedEventArgs e) => OpenMenu(AddButton, System.Windows.Controls.Primitives.PlacementMode.Right);
-
     private void Account_Click(object sender, RoutedEventArgs e)
     {
         if (identity is null && !System.IO.File.Exists(AppPaths.RefreshCache)) SignIn_Click(sender, e);
-        else OpenMenu(AccountButton, System.Windows.Controls.Primitives.PlacementMode.Bottom);
+        else if (AccountButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = AccountButton;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
     }
 
     private void AccountSettings_Click(object sender, RoutedEventArgs e) => OpenSettings(ProtectionTab);
-
-    private static void OpenMenu(Button button, System.Windows.Controls.Primitives.PlacementMode placement)
-    {
-        if (button.ContextMenu is not { } menu) return;
-        menu.PlacementTarget = button;
-        menu.Placement = placement;
-        menu.IsOpen = true;
-    }
 
     private void UpdateViews()
     {
@@ -114,10 +109,8 @@ public partial class MainWindow
         Sharing.Visibility = On(OnInstance && TabPacks.IsChecked == true);
         Scanner.Visibility = On(OnInstance && TabScan.IsChecked == true);
         MissingPanel.Visibility = On(OnInstance && Selected?.Missing.Count > 0);
-        // The icon strip highlights the page that is showing.
         HomeButton.Tag = page == Page.Home ? "on" : null;
         SettingsButton.Tag = page == Page.Settings ? "on" : null;
-        Library.Tag = OnInstance ? null : "away";
         if (Scanner.Visibility == Visibility.Visible)
         {
             ScanDot.Visibility = Visibility.Collapsed;
@@ -128,22 +121,9 @@ public partial class MainWindow
 
     private bool SelectInstance(Instance instance)
     {
-        if ((Library.ItemsSource as IEnumerable<LibraryRow>)?.FirstOrDefault(r => r.Instance == instance) is not { } row) return false;
-        Library.SelectedItem = row;
-        return Selected == instance; // so nothing ever acts on a different instance than the one clicked
-    }
-
-    // The highlighted instance is already selected, so clicking it raises no selection change.
-    private void Library_MouseUp(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton == MouseButton.Left && IsOnInstance(e.OriginalSource)) ShowInstance();
-    }
-
-    private void Library_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (OnInstance || e.Key is not (Key.Enter or Key.Space)) return;
-        e.Handled = true;
-        ShowInstance();
+        if (!instances.Contains(instance)) return false; // deleted in the meantime
+        if (Selected != instance) Select(instance);
+        return true;
     }
 
     // ---------- What it shows
@@ -152,7 +132,7 @@ public partial class MainWindow
     {
         if (page != Page.Home) return; // brought up to date when it opens
         Home.ShowGreeting(identity?.Profile.Name);
-        Home.ShowInstances(instances.Select(i => new LibraryRow(i) { Icon = i.IconPng is { Length: > 0 and <= 65536 } ? DecodeIcon(i.IconPng) : null }).ToList());
+        Home.ShowInstances(instances.Select(i => new LibraryRow(i, i.IconPng is { Length: > 0 and <= 65536 } ? DecodeIcon(i.IconPng) : null)).ToList());
     }
 
     // The last 30 days, or since the player cleared the activity list.

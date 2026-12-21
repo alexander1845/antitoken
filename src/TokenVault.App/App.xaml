@@ -483,31 +483,18 @@
       </Style.Triggers>
     </Style>
 
-    <!-- Icons down the left side. A button is highlighted while its Tag is "on". -->
-    <Style x:Key="RailFocus">
-      <Setter Property="Control.Template">
-        <Setter.Value>
-          <ControlTemplate>
-            <Rectangle RadiusX="14" RadiusY="14" Width="50" Margin="0,-2" Stroke="{DynamicResource Accent}" StrokeThickness="2" SnapsToDevicePixels="True"/>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <Style x:Key="RailButton" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource RailFocus}"/>
+    <!-- The pages in the title bar. Highlighted while its Tag is "on". -->
+    <Style x:Key="NavButton" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="ToolTipService.Placement" Value="Right"/>
-      <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid Height="46" Background="Transparent">
-              <Border x:Name="Row" Background="Transparent" CornerRadius="12" Width="46"/>
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              <Rectangle x:Name="Marker" Width="4" Height="24" Margin="-2,0,0,0" HorizontalAlignment="Left" Fill="{DynamicResource Accent}" RadiusX="2" RadiusY="2" Visibility="Collapsed"/>
-            </Grid>
+            <Border x:Name="Row" Background="Transparent" CornerRadius="9" Height="34" Padding="12,0">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/>
@@ -515,40 +502,9 @@
               </Trigger>
               <Trigger Property="Tag" Value="on">
                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentTint}"/>
-                <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
                 <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <Style x:Key="RailItem" TargetType="ListBoxItem">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource RailFocus}"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="ToolTipService.Placement" Value="Right"/>
-      <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ListBoxItem">
-            <Grid Height="54" Background="Transparent">
-              <Border x:Name="Ring" Width="50" Height="50" CornerRadius="14" BorderThickness="2" BorderBrush="Transparent"/>
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              <Rectangle x:Name="Marker" Width="4" Height="24" Margin="-2,0,0,0" HorizontalAlignment="Left" Fill="{DynamicResource Accent}" RadiusX="2" RadiusY="2" Visibility="Collapsed"/>
-            </Grid>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource LineStrong}"/></Trigger>
-              <!-- Only while an instance is showing: the list's Tag is set on every other page. -->
-              <MultiDataTrigger>
-                <MultiDataTrigger.Conditions>
-                  <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True"/>
-                  <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="{x:Null}"/>
-                </MultiDataTrigger.Conditions>
-                <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
-              </MultiDataTrigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

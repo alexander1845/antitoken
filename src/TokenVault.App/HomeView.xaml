@@ -177,6 +177,7 @@
 
       <DockPanel Margin="2,22,2,12">
         <Button x:Name="FriendButton" DockPanel.Dock="Right" Style="{StaticResource Link}" Content="Have a friend's code?" FontSize="12.5" FontWeight="Normal" VerticalAlignment="Center" Click="Friend_Click"/>
+        <Button x:Name="NewButton" DockPanel.Dock="Right" Style="{StaticResource Link}" Content="New instance" FontSize="12.5" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,18,0" Click="New_Click"/>
         <Grid x:Name="FilterBox" DockPanel.Dock="Right" Width="210" Margin="16,-6,18,-6" Visibility="Collapsed">
           <TextBox x:Name="Filter" MinHeight="34" Padding="37,0,10,0" TextChanged="Filter_TextChanged" AutomationProperties.Name="Find an instance"/>
           <Path Style="{StaticResource SearchIcon}" Data="{StaticResource Search}"/>

@@ -28,19 +28,6 @@ public partial class MainWindow
 
     private void DuplicateInstance_Click(object sender, RoutedEventArgs e) => EditInstance(duplicate: true);
 
-    // Only right-clicks on an instance open its menu (ListBox selects the row on right-click first).
-    private void Library_ContextMenuOpening(object sender, ContextMenuEventArgs e)
-    {
-        if (busy || !IsOnInstance(e.OriginalSource)) e.Handled = true;
-    }
-
-    private static bool IsOnInstance(object source)
-    {
-        for (var node = source as DependencyObject; node is not null; node = node is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
-            if (node is ListBoxItem) return true;
-        return false;
-    }
-
     private void OpenModsFolder_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is not { } instance) return;

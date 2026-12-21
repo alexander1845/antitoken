@@ -11,13 +11,26 @@
   </WindowChrome.WindowChrome>
   <Grid x:Name="Root">
     <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-    <Border x:Name="NavBack" Grid.RowSpan="2" Background="{DynamicResource Nav}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0"/>
-    <Image Source="Assets/TokenVault.png" Width="29" Height="29" Margin="0,4,0,0" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
-    <TextBlock Grid.Column="1" Text="Token Vault" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" Margin="26,3,0,0"
-               HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
-    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="26,4,0,0">
+      <Image Source="Assets/TokenVault.png" Width="27" Height="27" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+      <TextBlock Text="Token Vault" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" Margin="11,0,0,1" VerticalAlignment="Center" IsHitTestVisible="False"/>
+      <StackPanel x:Name="TitleNav" Orientation="Horizontal" Margin="24,0,0,0" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+        <Button x:Name="HomeButton" Style="{StaticResource NavButton}" Click="Home_Click" ToolTip="Ctrl+H" AutomationProperties.Name="Home">
+          <StackPanel Orientation="Horizontal">
+            <Path Style="{StaticResource Outline}" Data="{StaticResource House}" Width="16" Height="16" Margin="0,0,8,0"/>
+            <TextBlock Text="Home"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="SettingsButton" Style="{StaticResource NavButton}" Margin="4,0,0,0" Click="Settings_Click" ToolTip="Ctrl+," AutomationProperties.Name="Settings">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" FontSize="15" Margin="0,0,8,0"/>
+            <TextBlock Text="Settings"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
       <StackPanel x:Name="TitleActions" Orientation="Horizontal" Margin="0,8,10,0" WindowChrome.IsHitTestVisibleInChrome="True">
         <!-- What the vault is doing right now. A click goes to whatever is behind it. -->
         <Button x:Name="VaultChip" Style="{StaticResource Ghost}" Padding="11,0" MinHeight="34" Click="Vault_Click" AutomationProperties.Name="Vault status">
@@ -50,52 +63,7 @@
               AutomationProperties.Name="Close" Click="Close_Click"/>
     </StackPanel>
 
-    <!-- Everywhere you can go, as icons. Names are in the tooltips and on the home page. -->
-    <DockPanel x:Name="Sidebar" Grid.Row="1" Margin="0,2,1,0">
-      <Button x:Name="HomeButton" DockPanel.Dock="Top" Style="{StaticResource RailButton}" Click="Home_Click" ToolTip="Home (Ctrl+H)" AutomationProperties.Name="Home">
-        <Path Style="{StaticResource Outline}" Data="{StaticResource House}" Width="20" Height="20"/>
-      </Button>
-      <Rectangle DockPanel.Dock="Top" Style="{StaticResource Rule}" Margin="20,8"/>
-      <Button x:Name="SettingsButton" DockPanel.Dock="Bottom" Style="{StaticResource RailButton}" Margin="0,8,0,16" Click="Settings_Click" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings">
-        <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" FontSize="19"/>
-      </Button>
-      <Button x:Name="AddButton" DockPanel.Dock="Bottom" Style="{StaticResource RailButton}" Margin="0,4,0,0" Click="Add_Click" ToolTip="Add an instance" AutomationProperties.Name="Add an instance">
-        <Button.ContextMenu>
-          <ContextMenu>
-            <MenuItem Header="New instance…" InputGestureText="Ctrl+N" Click="NewInstance_Click"/>
-            <MenuItem Header="Import a modpack…" InputGestureText="Ctrl+I" Click="Import_Click"/>
-            <MenuItem Header="Use a friend's code…" Click="FriendCode_Click"/>
-          </ContextMenu>
-        </Button.ContextMenu>
-        <Path Style="{StaticResource Outline}" Data="{StaticResource Plus}" Width="16" Height="16"/>
-      </Button>
-      <ListBox x:Name="Library" SelectionChanged="Library_SelectionChanged" ItemContainerStyle="{StaticResource RailItem}" AutomationProperties.Name="Instances"
-               MouseLeftButtonUp="Library_MouseUp" PreviewKeyDown="Library_KeyDown" ContextMenuOpening="Library_ContextMenuOpening">
-        <ListBox.ContextMenu>
-          <ContextMenu>
-            <MenuItem Header="Play" Click="PlaySelected_Click" FontWeight="SemiBold"/>
-            <MenuItem Header="Edit instance…" InputGestureText="F2" Click="EditInstance_Click"/>
-            <MenuItem Header="Duplicate…" Click="DuplicateInstance_Click"/>
-            <MenuItem Header="Open folder" Click="OpenFolder_Click"/>
-            <MenuItem Header="Share with a friend" Click="SharePack_Click"/>
-            <Separator/>
-            <MenuItem Header="Delete instance…" Click="Remove_Click" Foreground="{DynamicResource Bad}"/>
-          </ContextMenu>
-        </ListBox.ContextMenu>
-        <ListBox.ItemTemplate>
-          <DataTemplate>
-            <Border Width="42" Height="42" CornerRadius="11" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="{Binding Name}">
-              <Border.ToolTip>
-                <ToolTip><StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}"/></StackPanel></ToolTip>
-              </Border.ToolTip>
-              <Border.Background><ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/></Border.Background>
-            </Border>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-    </DockPanel>
-
-    <Grid x:Name="Workspace" Grid.Row="1" Grid.Column="1" Margin="26,2,26,24" MaxWidth="1320">
+    <Grid x:Name="Workspace" Grid.Row="1" Margin="26,2,26,24" MaxWidth="1320">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
@@ -660,7 +628,7 @@
       <!-- Servers are shared by every instance. Live status, Join and Remove live in ServerBrowser. -->
       <local:ServerBrowser x:Name="ServersView" Grid.Row="3" Visibility="Collapsed"/>
     </Grid>
-    <Grid x:Name="DropTarget" Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Scrim}" Visibility="Collapsed" IsHitTestVisible="False">
+    <Grid x:Name="DropTarget" Grid.Row="1" Background="{DynamicResource Scrim}" Visibility="Collapsed" IsHitTestVisible="False">
       <Border Style="{StaticResource Card}" Padding="36,26" VerticalAlignment="Center" HorizontalAlignment="Center">
         <StackPanel>
           <Image Source="{StaticResource Crate}" Width="64" Height="55"/>
@@ -671,7 +639,7 @@
     </Grid>
 
     <!-- Short confirmations and import progress -->
-    <Border x:Name="Toast" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24"
+    <Border x:Name="Toast" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24"
             Background="{DynamicResource Raised}" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1" CornerRadius="10"
             Padding="14,11" MinWidth="240" MaxWidth="440" Visibility="Collapsed" IsHitTestVisible="False">
       <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.18"/></Border.Effect>
@@ -689,7 +657,7 @@
     </Border>
 
     <!-- First run. Each item is optional and remains accessible from Settings. -->
-    <Grid x:Name="Onboarding" Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Bg}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+    <Grid x:Name="Onboarding" Grid.Row="1" Background="{DynamicResource Bg}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
       <Grid.ColumnDefinitions><ColumnDefinition Width="42*"/><ColumnDefinition Width="58*"/></Grid.ColumnDefinitions>
       <Grid Margin="22,6,0,22" RenderOptions.BitmapScalingMode="HighQuality">
         <Border CornerRadius="18" Background="{DynamicResource AccentTint}"/>
@@ -771,7 +739,7 @@
     </Grid>
 
     <!-- ================= Dialog overlay ================= -->
-    <Grid x:Name="Overlay" Grid.Row="1" KeyboardNavigation.TabNavigation="Cycle" Grid.ColumnSpan="2" Background="{DynamicResource Scrim}" Visibility="Collapsed">
+    <Grid x:Name="Overlay" Grid.Row="1" KeyboardNavigation.TabNavigation="Cycle" Background="{DynamicResource Scrim}" Visibility="Collapsed">
       <!-- New instance -->
       <Border x:Name="NewInstanceCard" Width="466" Style="{StaticResource Card}" CornerRadius="16"
               HorizontalAlignment="Center" VerticalAlignment="Center" Padding="28,24" Visibility="Collapsed">

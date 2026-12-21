@@ -36,7 +36,7 @@ public partial class MainWindow
     {
         bool prompt = Overlay.Visibility == Visibility.Visible;
         bool setup = Onboarding.Visibility == Visibility.Visible;
-        Sidebar.IsEnabled = TitleActions.IsEnabled = Workspace.IsEnabled = !prompt && !setup;
+        TitleNav.IsEnabled = TitleActions.IsEnabled = Workspace.IsEnabled = !prompt && !setup;
         Onboarding.IsEnabled = !prompt;
     }
 
@@ -122,8 +122,6 @@ internal static class InstanceArt
 {
     internal static BitmapSource Create(string id) => Picture(Terrain.Render(id), Terrain.Width, Terrain.Height);
 
-    internal static BitmapSource CreateIcon(string id) => Picture(Terrain.RenderIcon(id), Terrain.IconSize, Terrain.IconSize);
-
     internal static BitmapSource CreateCover(string id) => Picture(Terrain.RenderCover(id), Terrain.CoverWidth, Terrain.CoverHeight);
 
     private static BitmapSource Picture(int[] pixels, int width, int height)
@@ -132,10 +130,4 @@ internal static class InstanceArt
         bitmap.Freeze();
         return bitmap;
     }
-}
-
-public sealed partial record LibraryRow
-{
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TokenVault.Packs.Instance, ImageSource> Thumbnails = new();
-    public ImageSource Thumbnail => Icon ?? Thumbnails.GetValue(Instance, static i => InstanceArt.CreateIcon(i.Id));
 }

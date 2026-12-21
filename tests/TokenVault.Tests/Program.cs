@@ -37,7 +37,7 @@ if (args.Length == 2 && args[0] == "--resolve-fixture")
 
 var tests = new (string Name, Func<Task> Run)[]
 {
-    ("instance artwork: stable seed, unique terrain, matching covers, distinct icons", TerrainTests.Run),
+    ("instance artwork: stable seed, unique terrain and matching covers", TerrainTests.Run),
     ("packet framing, compression bounds and malformed VarInts", PacketTests),
     ("Minecraft signed SHA-1 and continuous AES-CFB8", CryptoTests),
     ("fake JWT uniqueness and refresh-only cache serialization", TokenTests),

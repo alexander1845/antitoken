@@ -9,11 +9,6 @@ namespace TokenVault.App;
 
 public partial class MainWindow
 {
-    // The order of the icon strip: pinned first, then by folder.
-    private List<LibraryRow> LibraryRows() => instances.OrderByDescending(i => i.Pinned)
-        .ThenBy(i => i.Folder.Length == 0).ThenBy(i => i.Folder, StringComparer.OrdinalIgnoreCase)
-        .Select(i => new LibraryRow(i) { Icon = i.IconPng is { Length: > 0 and <= 65536 } ? DecodeIcon(i.IconPng) : null }).ToList();
-
     private void EditInstance_Click(object sender, RoutedEventArgs e) => EditInstance(duplicate: false);
 
     private async void EditInstance(bool duplicate)
@@ -51,7 +46,6 @@ public partial class MainWindow
                 throw;
             }
             RefreshLibrary(target.Id);
-            Library.ScrollIntoView(Library.SelectedItem);
             Status(editor.Copy ? $"Created {target.Name}" : "Instance saved");
         }
         catch (Exception ex) { Error(ex); }
@@ -115,11 +109,6 @@ public partial class MainWindow
             SetBusy(false);
         }
     }
-}
-
-public sealed partial record LibraryRow
-{
-    public ImageSource? Icon { get; init; }
 }
 
 public sealed partial record ModRow : INotifyPropertyChanged

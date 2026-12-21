@@ -48,6 +48,7 @@ public partial class HomeView : UserControl
             Columns = Math.Clamp((int)(e.NewSize.Width / 244), 1, 5);
             ServerColumns = Math.Clamp((int)(e.NewSize.Width / 290), 1, 4);
             ShowServers();
+            ShowNew();
         };
         IsVisibleChanged += (_, _) => WatchServers();
         Loaded += (_, _) => WatchServers();
@@ -66,10 +67,14 @@ public partial class HomeView : UserControl
         long minutes = rows.Sum(r => r.Instance.PlayedMinutes);
         Totals.Text = minutes > 0 ? MainWindow.Playtime(minutes) + " played" : "";
         FilterBox.Visibility = rows.Count >= 7 || Filter.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowNew();
         ShowCards();
         ShowHero();
         ShowServers();
     }
+
+    // The card for a new instance comes last, so once it's below the first row there is a link at the top too.
+    private void ShowNew() => NewButton.Visibility = rows.Count >= Columns ? Visibility.Visible : Visibility.Collapsed;
 
     private void ShowCards()
     {
@@ -127,7 +132,7 @@ public partial class HomeView : UserControl
     {
         (this.idle, this.playing, this.canPlay) = (idle, playing, canPlay);
         if (playing is not null) hero = playing;
-        Groups.IsEnabled = ServersSection.IsEnabled = FriendButton.IsEnabled = SetupButton.IsEnabled = idle;
+        Groups.IsEnabled = ServersSection.IsEnabled = FriendButton.IsEnabled = NewButton.IsEnabled = SetupButton.IsEnabled = idle;
         WatchServers();
         ShowHero();
     }

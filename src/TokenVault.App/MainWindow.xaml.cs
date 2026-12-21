@@ -89,7 +89,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => { SaveSettingText(); RememberWindowSize(); };
     }
 
-    private Instance? Selected => (Library.SelectedItem as LibraryRow)?.Instance;
+    private Instance? Selected { get; set; }
 
     private void Initialize()
     {
@@ -163,8 +163,6 @@ public partial class MainWindow : Window
         OpenTab(TabPacks);
         Sharing.ShowSend();
     }
-
-    private void FriendCode_Click(object sender, RoutedEventArgs e) => EnterFriendCode();
 
     private void EnterFriendCode(string? code = null)
     {
@@ -439,8 +437,7 @@ public partial class MainWindow : Window
     private void ShowOnboarding()
     {
         Onboarding.Visibility = Visibility.Visible;
-        NavBack.Visibility = Visibility.Hidden;
-        TitleActions.Visibility = Visibility.Collapsed;
+        TitleNav.Visibility = TitleActions.Visibility = Visibility.Collapsed;
         UpdateLayers();
         StatisticsCard.Visibility = telemetry.Configured ? Visibility.Visible : Visibility.Collapsed;
         OnboardingStatistics.IsChecked = settings.ShareUsageStatistics == true;
@@ -533,8 +530,7 @@ public partial class MainWindow : Window
         settings.OnboardingCompleted = true;
         TrySaveSettings();
         Onboarding.Visibility = Visibility.Collapsed;
-        NavBack.Visibility = Visibility.Visible;
-        TitleActions.Visibility = Visibility.Visible;
+        TitleNav.Visibility = TitleActions.Visibility = Visibility.Visible;
         UpdateLayers();
         RefreshSecurity();
         RefreshAccount();
@@ -629,19 +625,15 @@ public partial class MainWindow : Window
     private void RefreshLibrary(string? select = null)
     {
         string? id = select ?? Selected?.Id;
-        int version = modsVersion;
-        var rows = LibraryRows();
-        Library.ItemsSource = rows;
-        Library.SelectedItem = rows.FirstOrDefault(r => r.Instance.Id == id) ?? rows.FirstOrDefault();
-        if (Library.SelectedItem is { } row) Library.ScrollIntoView(row);
+        Select(instances.FirstOrDefault(i => i.Id == id) ?? instances.OrderByDescending(i => i.Pinned).FirstOrDefault());
         watcher.Track(instances);
-        if (version == modsVersion) RefreshInstance(); // same selection, but its files may have changed
         RefreshHome();
     }
 
-    private void Library_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Select(Instance? next)
     {
-        if (Selected is { } instance && settings.SelectedInstance != instance.Id)
+        Selected = next;
+        if (next is { } instance && settings.SelectedInstance != instance.Id)
         {
             settings.SelectedInstance = instance.Id;
             TrySaveSettings();
@@ -657,7 +649,7 @@ public partial class MainWindow : Window
             // Catch changes made while Token Vault was closed.
             if (settings.ScanBeforePlay && running is null) _ = watcher.CheckAsync(instance.Id);
         }
-        RefreshInstance();
+        RefreshInstance(); // even for the same instance: its files may have changed
     }
 
     private async void RefreshInstance()
@@ -1097,7 +1089,7 @@ public partial class MainWindow : Window
     {
         string[] part = message.Split(':', 3);
         string Server(string host) => settings.Servers.FirstOrDefault(s => s.Host == host)?.Name ?? host;
-        // Three levels. Alert (red, counted on the shelf): something the game or another program did that the vault had
+        // Three levels. Alert (red, counted in the title bar): something the game or another program did that the vault had
         // to stop. Notice (amber): a join that didn't work, or something to fix in how you join. Info: routine events.
         // Requests vanilla Minecraft makes on its own (blocklist, telemetry) are refused without a word.
         ActivityItem? item = (part[0], part.ElementAtOrDefault(1), part.ElementAtOrDefault(2)) switch
@@ -1394,11 +1386,9 @@ public partial class MainWindow : Window
         PlayButton.IsEnabled = running is not null || (idle && sandbox is not null);
         Sharing.SetIdle(idle);
         ServersView.IsEnabled = idle; // also pauses status checks while a game runs
-        AddButton.IsEnabled = idle;
         AddModsButton.IsEnabled = idle;
         MoreButton.IsEnabled = RenameButton.IsEnabled = idle;
         EmptyAddButton.IsEnabled = EmptyNewButton.IsEnabled = BulkMods.IsEnabled = idle;
-        Library.IsEnabled = idle;
         Home.SetState(idle, playing, sandbox is not null);
         ModList.IsEnabled = idle;
         AccountButton.IsEnabled = AccountSignIn.IsEnabled = ForgetButton.IsEnabled = idle;
@@ -1524,21 +1514,7 @@ internal static class Tiles
         name.FirstOrDefault(char.IsLetterOrDigit) is var c && c != default ? char.ToUpperInvariant(c).ToString() : "?";
 }
 
-public sealed partial record LibraryRow(Instance Instance)
-{
-    public string Name => Instance.Name;
-    public string Initial => Tiles.Initial(Instance.Name);
-    public Brush Tile => Tiles.For(Instance.Name);
-    public string Summary
-    {
-        get
-        {
-            int mods = Instance.CountMods();
-            string count = mods == 1 ? "1 mod" : $"{mods} mods";
-            return $"{GameInstaller.LoaderName(Instance.Loader)} {Instance.MinecraftVersion} · {count}";
-        }
-    }
-}
+public sealed record LibraryRow(Instance Instance, ImageSource? Icon);
 
 public sealed partial record ModRow(ModInfo Mod, string Path)
 {

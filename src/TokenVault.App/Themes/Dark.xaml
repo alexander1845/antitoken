@@ -1,7 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <SolidColorBrush x:Key="Bg" Color="#101316"/>
-  <SolidColorBrush x:Key="Nav" Color="#161A1E"/>
   <SolidColorBrush x:Key="Surface" Color="#1B2025"/>
   <SolidColorBrush x:Key="Raised" Color="#22292E"/>
   <SolidColorBrush x:Key="Hover" Color="#272F35"/>
