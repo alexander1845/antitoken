@@ -139,7 +139,7 @@ public sealed record ServerEntry(string Name, string Host, int Port = 25565, boo
 
     public void Validate()
     {
-        if (Port is < 1 or > 65535 || Host.Length is < 1 or > 253 || Name.Length > 64 ||
+        if (Port is < 1 or > 65535 || Host.Length is < 1 or > 253 || Name.Length > 253 /* often the address */ ||
             Host.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch) || ch is '/' or '\\' or '@' or ':') || Name.Any(char.IsControl))
             throw new InvalidDataException("Invalid server address.");
     }

@@ -20,6 +20,9 @@ jobs:
       - run: dotnet restore TokenVault.sln
       - run: dotnet build TokenVault.sln -c Release --no-restore
       - run: dotnet run --project tests/TokenVault.Tests -c Release --no-build
+      - name: Server connections reach Token Vault (real Netty versions)
+        if: runner.os == 'Linux'
+        run: ./scripts/test-game-route.sh tests/TokenVault.Tests/bin/Release/net8.0/TokenVault.Tests.dll
       # Release builds take their version from the tag (the updater compares versions). The update public key and the
       # PostHog project key come from Directory.Build.props; repository VARIABLES of the same name override them
       # (both values are public by design):

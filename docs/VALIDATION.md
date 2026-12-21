@@ -107,6 +107,8 @@ literal-IPv4 OAuth adapter avoids that callback mismatch.
 * A real Microsoft → Xbox → XSTS → Minecraft authentication using the user's
   approved application ID and account. Application approval cannot be granted by
   source code; XSTS error messages are implemented but not exercised on real accounts.
+* Joining servers added in Minecraft with the real game. The changed Netty class is verified and run by Java in CI
+  (`scripts/test-game-route.sh`, Netty 4.0 to 4.2), but no sandboxed game has been started with it, on any version or loader.
 * A real **Fabric 26.1.2 game/UI launch** and join to a live online-mode Minecraft
   server with the user's mods, signed chat, resources and server plugins.
 * Full JVM/launcher memory inspection against a real bearer-token canary on Windows.

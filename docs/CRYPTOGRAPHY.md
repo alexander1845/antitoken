@@ -60,9 +60,10 @@ of its choosing**. Section 2 states exactly what that does and does not cover.
 * **G1 (credential confinement):** A_mod and A_local learn neither the Minecraft access token nor the
   Microsoft refresh token.
 * **G2 (no authentication oracle):** the vault calls Mojang's `join` only for a connection that (a) the
-  vault itself opened, (b) to the address of a server on the player's list, (c) whose shared secret the
-  vault generated and never revealed, and (d) that was requested by the game's own process and, unless
-  the player turned approval off, approved by the player in the vault's window.
+  vault itself opened, (b) to an address the player approved in the vault's window or saved there, (c)
+  whose shared secret the vault generated and never revealed, and (d) that was requested by the game's own
+  process. An address the player has not approved or saved is always asked about. For the others the player
+  is asked every time, unless they turned that off, chose "Don't ask again", or just pressed Join in the vault.
 * **G3 (at-rest protection):** without this Windows user's DPAPI keys, A_offline learns nothing about the
   refresh token beyond the file's length and which key-wrapping method was used. With the TPM method,
   this also holds for an A_offline who knows the user's password, as long as they don't have this PC's
@@ -103,7 +104,8 @@ an approved connection safe from the code that the player chose to run.
   rebuilds each upstream request itself and forwards no caller-chosen URL, host, header, query string or
   body. A response that contains the real token is suppressed.
 * **The game never performs the server-side authentication step.** It connects to a vault-owned
-  **broker** on loopback, one per server the player added (§4). A broker serves a connection only if the
+  **broker** on loopback (§4), whatever address the player picked (`Launcher/GameRoute.cs` redirects the
+  game's connect call; that is plumbing, and undoing it only loses the sign-in). The broker serves a connection only if the
   process at the other end belongs to the game's job object (`Launcher/LoopbackPeers.cs`,
   `SandboxedProcess.Contains`): loopback is shared by every program and every Windows user on the PC.
 * The AppContainer stops A_mod from reading the vault's memory or its files. That isolation is enforced
@@ -116,7 +118,7 @@ the vault, not the JVM, holds the TLS keys. The vault's outputs to the sandbox a
 relayed game traffic. API responses contain no token (checked by a canary test, plus a byte-level search
 for the token's exact bytes before any response is sent). Relayed traffic is the server's own stream,
 decrypted by the vault, and holds no vault credential. A_local can reach the same loopback ports but has
-no fake token and is refused by the brokers' origin check.
+no fake token and is refused by the broker's origin check.
 
 ## 4. The Minecraft login and why the broker exists
 
@@ -157,15 +159,23 @@ refuses every `join` route unconditionally (`VaultPolicy`, `HttpTests`).
 
 * It serves a loopback connection only if the connecting process is in the game's job (G2 d). Until the
   game is running, and whenever the check can't be made, nothing is served.
-* It connects to the address of a server the player configured in Token Vault, never to one the game
-  names (the address in the game's handshake is ignored) (G2 b).
+* The address in the game's handshake is treated as a question from an untrusted process
+  (`ServerEntry.FromGame`, `JoinApprovals`). It must be a plain host name or IPv4 address. The vault looks it
+  up itself, shows the address to the player in full, and connects to the IP addresses from that same lookup,
+  so the name cannot lead elsewhere after approval (G2 b). `servers.dat` is only a list for the player: being
+  on it grants nothing, since any mod can write it, and the prompt never shows a label from it.
+* An address that leads to this PC or the home network needs its own approval with a warning, also when an
+  already approved name starts to lead there, and until then its status is withheld. The sandbox cannot reach
+  those places itself, and the vault does not lend it that reach. The vault's own ports are refused.
 * It draws `s` itself from the OS CSPRNG, computes `h` over **its own** `s`, calls `join`, encrypts `s`
   to the key the server sent, and keeps `s` and the AES state inside the vault. The game receives the
   decrypted stream only after login. It never sees `serverId`, `pk_S`, `s` or `h` (G2 a, c).
 * By default the player approves each join in a window the sandbox cannot click or type into (UIPI). The
-  sandbox *can* choose when that window appears, so the Join button only works after the window has been
-  shown and active for 1.2 s, and the window's position and button order are randomised: a click the
-  player was about to make on something the game drew does not land on Join (`App/JoinPrompt`).
+  sandbox *can* choose when that window appears, so Join only works once the window has been active for
+  1.2 s, the player has not clicked or typed for 0.6 s, and the pointer has left the button if the window
+  appeared under it (`Vault/JoinGuard.cs`). A click or key press meant for the game does not land on Join.
+  Earlier versions randomised the position and button order instead, which only made that unlikely. Three
+  refusals in a row stop the questions for a minute.
 * One authenticated connection can exist at a time across all servers, and sign-ins are limited to one
   every 3 s across all servers (`BrokerGate`). The vault shows the live connection with a Disconnect
   button.
@@ -182,13 +192,13 @@ generic second-preimage attack (≈2¹⁶⁰ work);
 (iii) learning `s` from the vault: excluded by the isolation in §3.
 This argument is informal; §11 lists a symbolic model as future work.
 
-**What G2 does not give.** (1) The vault cannot know *which machine* answers at a listed address. A
-malicious listed server A_srv can forward the login to another server T, passing T's `(serverId, pk_T)`
+**What G2 does not give.** (1) The vault cannot know *which machine* answers at an approved address. A
+malicious approved server A_srv can forward the login to another server T, passing T's `(serverId, pk_T)`
 through. The vault then signs the player in to **T**, which the player never chose. A_srv cannot decrypt
 `s` (it is encrypted to `pk_T`), so on its own it is only a blind relay, exactly as for the vanilla client.
 But combined with A_mod, which receives T's decrypted stream, the pair can use the player's sign-in on
 any server. Pinning server keys would not help: servers generate a new key pair on every start. G2
-therefore assumes the servers on the list are honest about where they forward. (2) As stated in §2, the
+therefore assumes the servers the player approves are honest about where they forward. (2) As stated in §2, the
 game holds every approved connection.
 
 ### 4.4 Weaknesses of the fixed protocol (not fixable client-side)
@@ -438,6 +448,7 @@ peers in these tests are local mocks; none involve Microsoft, Mojang, a real ser
 | Broker refuses non-game connections; no sign-in after the deadline; reconnect limit shared by all servers; Disconnect ends the live connection | `BrokerHardeningTests` |
 | Offline-mode server refused before any authentication; game told why | `OfflineTests` |
 | Join approval and the single-connection invariant | `ApprovalTests` |
+| Servers added in Minecraft: hostile addresses and `servers.dat`, a mod adding a server silently, new addresses always asked about, approved lookup reused, home network withheld, prompt guard, patched Netty class verified and run by Java | `JoiningTests` |
 | Pack import: only game content from game folders, no credential files, real byte cap, pack version and loader applied | `PackTests`, `PackImportTests` |
 | Updates: signed manifest accepted; altered package, foreign signature, older version and non-GitHub redirect refused; in-place swap | `UpdaterTests` |
 | Statistics: fixed events and properties, no personal keys, HTTPS only | `TelemetryTests` |
