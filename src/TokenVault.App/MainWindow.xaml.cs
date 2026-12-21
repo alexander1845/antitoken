@@ -431,6 +431,7 @@ public partial class MainWindow : Window
     private void ShowOnboarding()
     {
         Onboarding.Visibility = Visibility.Visible;
+        NavBack.Visibility = Visibility.Hidden;
         SettingsButton.Visibility = Visibility.Collapsed;
         UpdateLayers();
         StatisticsCard.Visibility = telemetry.Configured ? Visibility.Visible : Visibility.Collapsed;
@@ -524,6 +525,7 @@ public partial class MainWindow : Window
         settings.OnboardingCompleted = true;
         TrySaveSettings();
         Onboarding.Visibility = Visibility.Collapsed;
+        NavBack.Visibility = Visibility.Visible;
         SettingsButton.Visibility = Visibility.Visible;
         UpdateLayers();
         RefreshSecurity();

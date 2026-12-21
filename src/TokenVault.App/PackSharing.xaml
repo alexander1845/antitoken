@@ -71,22 +71,22 @@
           </Border>
           <Border x:Name="SendHow" Grid.Column="1" Style="{StaticResource Card}" Padding="22,20" Margin="12,0,0,0">
             <StackPanel>
-              <TextBlock Text="How it works" Style="{StaticResource Kicker}" Margin="0,0,0,16"/>
-              <DockPanel Margin="0,0,0,16">
+              <TextBlock Text="How it works" Style="{StaticResource Kicker}" Margin="0,0,0,12"/>
+              <DockPanel Margin="0,0,0,12">
                 <Border Style="{StaticResource StepBadge}"><TextBlock Text="1" Style="{StaticResource StepGlyph}"/></Border>
                 <StackPanel>
                   <TextBlock Text="Get a code" FontWeight="SemiBold"/>
                   <TextBlock Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0" Text="Token Vault packs up the mods you have turned on."/>
                 </StackPanel>
               </DockPanel>
-              <DockPanel Margin="0,0,0,16">
+              <DockPanel Margin="0,0,0,12">
                 <Border Style="{StaticResource StepBadge}"><TextBlock Text="2" Style="{StaticResource StepGlyph}"/></Border>
                 <StackPanel>
                   <TextBlock Text="Send it to your friend" FontWeight="SemiBold"/>
                   <TextBlock Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0" Text="Discord, text, anything. They paste it in their Token Vault."/>
                 </StackPanel>
               </DockPanel>
-              <DockPanel Margin="0,0,0,18">
+              <DockPanel Margin="0,0,0,14">
                 <Border Style="{StaticResource StepBadge}"><TextBlock Text="3" Style="{StaticResource StepGlyph}"/></Border>
                 <StackPanel>
                   <TextBlock Text="Keep Token Vault open" FontWeight="SemiBold"/>
@@ -94,7 +94,7 @@
                 </StackPanel>
               </DockPanel>
               <Rectangle Style="{StaticResource Rule}"/>
-              <DockPanel Margin="0,14,0,0">
+              <DockPanel Margin="0,12,0,0">
                 <Path Style="{StaticResource Outline}" Data="{StaticResource Shield}" Stroke="{DynamicResource Accent}" Width="15" Height="15" VerticalAlignment="Top" Margin="6,2,20,0"/>
                 <TextBlock Style="{StaticResource Caption}" Text="Encrypted between you and your friend. Your account, worlds and servers are never included."/>
               </DockPanel>
@@ -141,9 +141,9 @@
               <TextBlock Style="{StaticResource Muted}" Margin="0,5,0,16" Text="Paste it here to get their mods."/>
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBox x:Name="Incoming" MinHeight="46" MaxLength="4000" FontFamily="Cascadia Mono, Consolas" FontSize="14" AutomationProperties.Name="Friend's code"
+                <TextBox x:Name="Incoming" MinHeight="46" MaxLength="4000" FontFamily="Cascadia Mono, Consolas" FontSize="13" Padding="4,0" AutomationProperties.Name="Friend's code"
                          TextChanged="Incoming_TextChanged" KeyDown="Incoming_KeyDown" DataObject.Pasting="Incoming_Pasting"/>
-                <TextBlock x:Name="IncomingHint" Text="TV1-XXXXX-XXXXX-…" Style="{StaticResource Placeholder}" FontFamily="Cascadia Mono, Consolas" FontSize="14" Margin="13,0,8,0"/>
+                <TextBlock x:Name="IncomingHint" Text="TV1-XXXXX-XXXXX-…" Style="{StaticResource Placeholder}" FontFamily="Cascadia Mono, Consolas" FontSize="13" Margin="11,0,8,0"/>
                 <Button Grid.Column="1" Content="Paste" MinHeight="46" Margin="8,0,0,0" Click="Paste_Click" AutomationProperties.Name="Paste code"/>
               </Grid>
               <TextBlock x:Name="IncomingCheck" Style="{StaticResource Caption}" FontSize="12.5" Margin="2,8,0,0" MinHeight="17" AutomationProperties.LiveSetting="Polite"/>
@@ -162,22 +162,22 @@
           </Border>
           <Border x:Name="ReceiveHow" Grid.Column="1" Style="{StaticResource Card}" Padding="22,20" Margin="12,0,0,0">
             <StackPanel>
-              <TextBlock Text="How it works" Style="{StaticResource Kicker}" Margin="0,0,0,16"/>
-              <DockPanel Margin="0,0,0,16">
+              <TextBlock Text="How it works" Style="{StaticResource Kicker}" Margin="0,0,0,12"/>
+              <DockPanel Margin="0,0,0,12">
                 <Border Style="{StaticResource StepBadge}"><TextBlock Text="1" Style="{StaticResource StepGlyph}"/></Border>
                 <StackPanel>
                   <TextBlock Text="Paste the code" FontWeight="SemiBold"/>
                   <TextBlock Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0" Text="Your friend needs Token Vault open while you download."/>
                 </StackPanel>
               </DockPanel>
-              <DockPanel Margin="0,0,0,16">
+              <DockPanel Margin="0,0,0,12">
                 <Border Style="{StaticResource StepBadge}"><TextBlock Text="2" Style="{StaticResource StepGlyph}"/></Border>
                 <StackPanel>
                   <TextBlock Text="See what's inside" FontWeight="SemiBold"/>
                   <TextBlock Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0" Text="Nothing is installed until you say so."/>
                 </StackPanel>
               </DockPanel>
-              <DockPanel Margin="0,0,0,18">
+              <DockPanel Margin="0,0,0,14">
                 <Border Style="{StaticResource StepBadge}"><TextBlock Text="3" Style="{StaticResource StepGlyph}"/></Border>
                 <StackPanel>
                   <TextBlock Text="Press Play" FontWeight="SemiBold"/>
@@ -185,7 +185,7 @@
                 </StackPanel>
               </DockPanel>
               <Rectangle Style="{StaticResource Rule}"/>
-              <DockPanel Margin="0,14,0,0">
+              <DockPanel Margin="0,12,0,0">
                 <Path Style="{StaticResource Outline}" Data="{StaticResource Shield}" Stroke="{DynamicResource Accent}" Width="15" Height="15" VerticalAlignment="Top" Margin="6,2,20,0"/>
                 <TextBlock Style="{StaticResource Caption}" Text="It becomes a new instance. The ones you already have aren't touched."/>
               </DockPanel>

@@ -13,7 +13,7 @@
     <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Grid.ColumnDefinitions><ColumnDefinition Width="244"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-    <Border Grid.RowSpan="2" Background="{DynamicResource Nav}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0"/>
+    <Border x:Name="NavBack" Grid.RowSpan="2" Background="{DynamicResource Nav}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0"/>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20,4,0,0" IsHitTestVisible="False">
       <Image Source="Assets/TokenVault.png" Width="27" Height="27" RenderOptions.BitmapScalingMode="HighQuality"/>
       <TextBlock Text="Token Vault" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
