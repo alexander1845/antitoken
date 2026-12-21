@@ -43,6 +43,8 @@ OutputBaseFilename=TokenVault-Setup
 
 [Messages]
 SetupWindowTitle=Token Vault Setup
+; The only page with this button is the one that starts installing.
+ButtonNext=&Install
 WizardSelectTasks=Install Token Vault
 SelectTasksDesc=Play Minecraft with mods that never see your login.
 SelectTasksLabel2=Installs for your Windows account. No administrator needed, and it keeps itself up to date.
