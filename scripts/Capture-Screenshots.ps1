@@ -32,6 +32,9 @@ function Start-App {
     Start-Sleep -Seconds 3
     if (Test-Path $crashLog) { Show-Crash; throw 'Token Vault reported a crash.' }
     $script:window = $A::FromHandle($script:proc.MainWindowHandle)
+    # Out of the way, or its tooltip ends up in the pictures.
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point (($area.Right - 1), ($area.Bottom - 1))
 }
 
 function Show-Crash {
@@ -178,6 +181,8 @@ Step 'open'       { Invoke-Control 'Open Create workshop'; Save-Shot '16-opened-
 Step 'setup done' { if (-not (Test-Path "$gameRoot\Run")) { throw 'The game folders were not created.' } }
 Step 'back'       { Invoke-Control 'Home'; [void](Find-Control 'Open Create workshop') }
 Step 'account'    { Invoke-Control 'Settings'; Invoke-Control 'Account & safety' 'RadioButton'; Save-Shot '22-settings-signed-in' }
+Step 'activity'   { Invoke-Control 'Activity' 'RadioButton'; Save-Shot '24-settings-activity' }
+Step 'log'        { Invoke-Control 'Home'; [System.Windows.Forms.SendKeys]::SendWait('^l'); Start-Sleep -Seconds 1; Save-Shot '25-settings-log' }
 Stop-App
 
 # ---- The same in the smallest window

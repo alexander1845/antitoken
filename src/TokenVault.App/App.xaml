@@ -484,8 +484,18 @@
     </Style>
 
     <!-- Icons down the left side. A button is highlighted while its Tag is "on". -->
+    <Style x:Key="RailFocus">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle RadiusX="14" RadiusY="14" Width="50" Margin="0,-2" Stroke="{DynamicResource Accent}" StrokeThickness="2" SnapsToDevicePixels="True"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="RailButton" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource RailFocus}"/>
       <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="ToolTipService.Placement" Value="Right"/>
@@ -516,7 +526,7 @@
     </Style>
 
     <Style x:Key="RailItem" TargetType="ListBoxItem">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource RailFocus}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="ToolTipService.Placement" Value="Right"/>
       <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
@@ -569,6 +579,7 @@
 
     <!-- A small picture of the theme with its name (the tooltip text) underneath. -->
     <Style x:Key="ThemeCard" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Margin" Value="0,0,12,0"/>

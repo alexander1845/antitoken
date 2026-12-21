@@ -116,7 +116,7 @@
               </StackPanel>
             </Button>
             <Button x:Name="HeroOpen" Style="{StaticResource Solid}" Background="#3DFFFFFF" Foreground="White" Height="42" Padding="18,0" Margin="10,0,0,0"
-                    Content="Mods and settings" Click="HeroOpen_Click"/>
+                    Content="Manage mods" Click="HeroOpen_Click"/>
           </StackPanel>
         </StackPanel>
       </Grid>
@@ -146,7 +146,7 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="13" Padding="12" Margin="0,0,14,0" ToolTip="{Binding Message}">
+              <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="13" Padding="12" Margin="0,0,14,0">
                 <DockPanel>
                   <Button DockPanel.Dock="Right" Content="Join" MinWidth="62" MinHeight="34" Padding="12,0" Margin="10,0,0,0" VerticalAlignment="Center" Tag="{Binding Entry}" Click="Join_Click"
                           AutomationProperties.Name="{Binding Address, StringFormat='Join {0}'}"/>

@@ -193,6 +193,7 @@ public partial class MainWindow
         VaultIcon.Text = tone is "Good" or "Quiet" ? "\uE72E" : "\uE7BA";
         VaultText.Text = title;
         VaultChip.ToolTip = hint;
+        VaultChip.Visibility = link == HomeLink.SignIn ? Visibility.Collapsed : Visibility.Visible; // the account button says it
         System.Windows.Automation.AutomationProperties.SetName(VaultChip, $"Vault: {title}. {hint}");
 
         if (sandbox is null) Home.ShowSetup("This PC can't run the sandbox", "Token Vault won't start Minecraft without it. The log in Settings says why.", canFix: false);

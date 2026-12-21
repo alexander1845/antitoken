@@ -1021,8 +1021,8 @@ public partial class MainWindow : Window
         RememberSwitch.IsChecked = settings.RememberSignIn;
         SetupRow.Visibility = network == true ? Visibility.Collapsed : Visibility.Visible;
         NetworkButton.Visibility = sandbox is null ? Visibility.Collapsed : Visibility.Visible;
-        NetworkRow.Header = sandbox is null ? "This PC can't run the sandbox" : "Finish setup";
-        NetworkRow.Tag = sandbox is null ? "Token Vault won't start Minecraft without it. The log under Advanced says why." : "Windows asks for permission once. After that you can play.";
+        NetworkRow.Header = sandbox is null ? "This PC can't run the sandbox" : "One step left before you play";
+        NetworkRow.Tag = sandbox is null ? "Token Vault won't start Minecraft without it. The log under Advanced says why." : "Windows asks for permission once.";
         RefreshVaultStatus(network);
         int blocked = activity.Count(a => a.Alert);
         ActivitySummary.Text = blocked switch { 0 => "Last 30 days", 1 => "Last 30 days  ·  1 thing blocked", _ => $"Last 30 days  ·  {blocked} things blocked" };
@@ -1402,6 +1402,7 @@ public partial class MainWindow : Window
         Home.SetState(idle, playing, sandbox is not null);
         ModList.IsEnabled = idle;
         AccountButton.IsEnabled = AccountSignIn.IsEnabled = ForgetButton.IsEnabled = idle;
+        ClientIdBox.IsEnabled = idle; // changing it signs out, which would cut off a running game
         if (idle && ProgressArea.Visibility == Visibility.Visible) { ProgressArea.Visibility = Visibility.Collapsed; HideToast(fade: true); }
     }
 

@@ -254,7 +254,9 @@
 
       <local:HomeView x:Name="Home" Grid.Row="1" Grid.RowSpan="3"/>
       <!-- Every change here saves by itself. -->
-      <DockPanel x:Name="SettingsPage" Grid.Row="1" Grid.RowSpan="3" MaxWidth="880" Visibility="Collapsed">
+      <Grid x:Name="SettingsPage" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="880"/></Grid.ColumnDefinitions>
+      <DockPanel>
         <DockPanel.Resources><BooleanToVisibilityConverter x:Key="ShowWhenChecked"/></DockPanel.Resources>
         <TextBlock DockPanel.Dock="Top" Text="Settings" Style="{StaticResource Display}" Margin="2,2,0,4"/>
         <Grid DockPanel.Dock="Top">
@@ -280,23 +282,23 @@
             <TextBlock Text="Look" Style="{StaticResource Kicker}" Margin="2,0,0,9"/>
             <UniformGrid Columns="3" Margin="0,0,-12,0">
               <RadioButton x:Name="ThemeDark" Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="dark" Checked="Theme_Checked" AutomationProperties.Name="Dark" ToolTip="Dark">
-                    <Grid><Border Background="#0F1316" CornerRadius="8"/>
-                      <Border Background="#15191D" CornerRadius="8,0,0,8" Width="18" HorizontalAlignment="Left"/>
+                    <Grid><Border Background="#0F1316" BorderBrush="#30373D" BorderThickness="1" CornerRadius="8"/>
+                      <Border Background="#15191D" BorderBrush="#30373D" BorderThickness="0,0,1,0" CornerRadius="7,0,0,7" Width="18" Margin="1" HorizontalAlignment="Left"/>
                       <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
                         <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid>
               </RadioButton>
               <RadioButton x:Name="ThemeLight" Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="light" Checked="Theme_Checked" AutomationProperties.Name="Light" ToolTip="Light">
-                    <Grid><Border Background="#F5F7F8" CornerRadius="8"/>
-                      <Border Background="#FFFFFF" CornerRadius="8,0,0,8" Width="18" HorizontalAlignment="Left"/>
+                    <Grid><Border Background="#F5F7F8" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="8"/>
+                      <Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="0,0,1,0" CornerRadius="7,0,0,7" Width="18" Margin="1" HorizontalAlignment="Left"/>
                       <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
                         <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid>
               </RadioButton>
               <RadioButton x:Name="ThemeSystem" Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="system" Checked="Theme_Checked" AutomationProperties.Name="Match Windows" ToolTip="Match Windows">
-                    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><Grid ClipToBounds="True"><Border Background="#0F1316" CornerRadius="8"/>
-                      <Border Background="#15191D" CornerRadius="8,0,0,8" Width="18" HorizontalAlignment="Left"/>
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><Grid ClipToBounds="True"><Border Background="#0F1316" BorderBrush="#30373D" BorderThickness="1" CornerRadius="8"/>
+                      <Border Background="#15191D" BorderBrush="#30373D" BorderThickness="0,0,1,0" CornerRadius="7,0,0,7" Width="18" Margin="1" HorizontalAlignment="Left"/>
                       <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
-                        <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid><Grid Grid.Column="1" ClipToBounds="True"><Border Background="#F5F7F8" CornerRadius="8"/>
-                      <Border Background="#FFFFFF" CornerRadius="8,0,0,8" Width="18" HorizontalAlignment="Left"/>
+                        <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid><Grid Grid.Column="1" ClipToBounds="True"><Border Background="#F5F7F8" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="8"/>
+                      <Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="0,0,1,0" CornerRadius="7,0,0,7" Width="18" Margin="1" HorizontalAlignment="Left"/>
                       <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
                         <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid></Grid>
               </RadioButton>
@@ -441,7 +443,7 @@
               </StackPanel>
             </Border>
             <Border x:Name="StatisticsSetting" Style="{StaticResource Card}" Padding="18,2" Margin="0,24,0,0">
-              <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Share anonymous stats" Tag="Which versions you use and whether they start. Never your account, servers or mods.">
+              <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Share anonymous stats" Tag="What gets used and whether the game starts. Never your account, servers or mods.">
                 <CheckBox x:Name="StatisticsBox" Style="{StaticResource Switch}" Click="Statistics_Click" AutomationProperties.Name="Share anonymous stats"/>
               </HeaderedContentControl>
             </Border>
@@ -466,6 +468,7 @@
         </ScrollViewer>
         </Grid>
       </DockPanel>
+      </Grid>
 
 
       <Grid x:Name="TabStrip" Grid.Row="2" Margin="0,6,0,0">
