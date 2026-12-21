@@ -472,6 +472,9 @@ internal static class JoiningTests
         Check(patched.AsSpan(0, 8).SequenceEqual(source.AsSpan(0, 8)), "Class header changed.");
         Check(patched.AsSpan().IndexOf("127.0.0.1"u8) > 0 && patched.AsSpan().IndexOf(new byte[] { 3, 0, 0, 0xC8, 0x22 }) > 0, "Gateway address missing.");
         Check(patched.AsSpan().IndexOf(new byte[] { 0x2A, 0xBB }) > 0 && patched.AsSpan().IndexOf(new byte[] { 0x01, 0xB0 }) < 0, "The method still has its old body.");
+        // Attribute length, stack and variables, code length, then exactly that much code and nothing after it.
+        int body = patched.AsSpan().IndexOf(new byte[] { 0x2A, 0xBB }) - 12;
+        Check(patched.AsSpan(body, 12).SequenceEqual(new byte[] { 0, 0, 0, 30, 0, 5, 0, 3, 0, 0, 0, 18 }) && patched[body + 12 + 17] == 0xB0 && patched.Length == body + 12 + 18 + 4 + 2, "The method's lengths don't add up.");
         Check(patched[^2..].SequenceEqual(new byte[] { 0, 0 }), "Class attributes changed.");
         foreach (byte[] bad in new[] { [], source[..40], source[..^20], SmallClass("(I)V"), new byte[100] })
             try { GameRoute.Patch(bad, 51234); throw new Exception("An unknown class was patched."); }

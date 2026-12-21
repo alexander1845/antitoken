@@ -111,7 +111,7 @@ public static class GameRoute
 
             using var body = new MemoryStream();
             Write2(body, 5); Write2(body, 3);      // operand stack, local variables (this, address, port)
-            Write2(body, 0); Write2(body, 19);     // length of the code
+            Write2(body, 0); Write2(body, 18);     // length of the code
             body.WriteByte(0x2A);                  // aload_0
             body.WriteByte(0xBB); Write2(body, address);
             body.WriteByte(0x59);                  // dup
