@@ -77,6 +77,16 @@ function Set-Text([string]$Name, [string]$Text, [int]$Wait = 1500) {
 
 function Get-Instances { @(Get-Content (Join-Path $env:LOCALAPPDATA 'TokenVault\Data\instances.json') -Raw | ConvertFrom-Json) }
 
+# Windows re-checks permissions across the whole drive during setup, which takes a while on a CI runner.
+function Wait-Setup {
+    $unfinished = New-Object System.Windows.Automation.PropertyCondition ($A::NameProperty, 'Vault: Finish setup. Needed before you play')
+    for ($i = 0; $i -lt 240; $i++) {
+        if (-not $script:window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $unfinished)) { Write-Host "Sandbox setup finished after about $i s."; return }
+        Start-Sleep -Seconds 1
+    }
+    throw 'The sandbox setup did not finish within 4 minutes.'
+}
+
 function Set-Setting([hashtable]$Values) {
     $config = Join-Path $env:LOCALAPPDATA 'TokenVault\Data\config.json'
     $json = Get-Content $config -Raw | ConvertFrom-Json
@@ -139,7 +149,10 @@ Step 'play'      {
     Invoke-Control 'Mods' 'RadioButton'
     Invoke-Control 'Play' -Wait 2000
     Save-Shot '07-setup-prompt'
-    Invoke-Control 'Continue' -Wait 9000   # runs the one-time setup (no UAC prompt on CI runners), then starts downloading
+    Invoke-Control 'Continue' -Wait 3000   # runs the one-time setup (no UAC prompt on CI runners), then starts downloading
+    Save-Shot '19-setting-up'
+    Wait-Setup
+    Start-Sleep -Seconds 3
     Save-Shot '08-launching'
 }
 Step 'stop'      { Invoke-Control 'Stop' -Wait 2500 }
@@ -147,6 +160,8 @@ Stop-App
 
 # ---- A returning player with a few instances
 Add-SampleLibrary
+# Stands in for a saved sign-in: the app only looks at whether the file exists until Play is pressed. Not a real login.
+Set-Content (Join-Path $env:LOCALAPPDATA 'TokenVault\Data\vault.bin') 'screenshot placeholder'
 Start-App
 Step 'home'       { Start-Sleep -Seconds 2; Save-Shot '15-home' }
 Step 'open'       { Invoke-Control 'Open Create workshop'; Save-Shot '16-opened-from-home' }

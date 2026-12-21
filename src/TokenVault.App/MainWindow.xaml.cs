@@ -111,7 +111,11 @@ public partial class MainWindow : Window
             InstanceStore.Save(instances);
             if (settings.InstallId.Length == 0) { settings.InstallId = Guid.NewGuid().ToString("N"); TrySaveSettings(); }
             telemetry = Telemetry.Create(() => settings.ShareUsageStatistics == true, settings.InstallId);
-            if (Environment.ProcessPath is { } exe) try { Updater.CleanUp(exe); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (Environment.ProcessPath is { } exe)
+            {
+                try { Updater.CleanUp(exe); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                InstalledCopy.SyncVersion(exe, BuildInfo.Version);
+            }
             try { JavaLauncher.CleanStaleRuns(); } catch (IOException) { }
             try { sandbox = GameSandbox.Open(); } catch (Exception ex) { Log("Sandbox: " + Describe(ex)); }
             PrepareFolders();
@@ -398,6 +402,7 @@ public partial class MainWindow : Window
                 $"•  mark {AppPaths.GameRoot} as a sandbox folder so the game can save there.\n\n" +
                 "No account is created and nothing else changes.", "Continue"))
             return false;
+        Status("Windows is setting up the sandbox. This happens once and can take a minute or two.");
         await Task.Run(PrepareFolders);
         bool ok = await sandbox.RequestSetupAsync();
         Log(ok ? "Sandbox setup approved." : "Sandbox setup was not approved.");

@@ -23,15 +23,15 @@ Forge and NeoForge work but are less tested.
 
 ## Getting started
 
-1. Download `TokenVault-win-x64.zip` from the [latest release](../../releases/latest) and unzip it somewhere you can
-   write to, like your Downloads or Documents folder. Program Files won't work, because Token Vault updates itself.
-2. Open `TokenVault.exe`. The first time, Windows SmartScreen may say it doesn't recognise the app. Choose
-   **More info**, then **Run anyway**.
+1. Download [**TokenVault-Setup.exe**](../../releases/latest/download/TokenVault-Setup.exe) and open it. Windows
+   SmartScreen may say it doesn't recognise the app. Choose **More info**, then **Run anyway**.
+2. Press **Install**. It needs no administrator, adds Token Vault to the Start menu, and keeps itself up to date.
 3. One page of setup: a one-time Windows approval for the sandbox, signing in with Microsoft in your browser, and
    whether to share anonymous statistics. Skip anything; it's all under **Settings** later.
 
-After that you land on the home page, with all your instances in one place. Press Play on any of them. Minecraft, Java and the mod loader download from Mojang
-and the loader's own servers the first time, and every file is checked against the hash its publisher lists.
+After that you land on the home page, with all your instances in one place. Press Play on any of them. Minecraft, Java
+and the mod loader download from Mojang and the loader's own servers the first time, and every file is checked against
+the hash its publisher lists.
 
 To add mods, open **Find mods**: it searches Modrinth for mods that fit that instance's Minecraft version and
 loader, and installs what they need (Fabric API, for example) along with them. You can also drop `.jar` files or a
@@ -140,8 +140,9 @@ joins work. Never your account, servers, mods or files. Searching Modrinth sends
 Minecraft version and loader, to Modrinth.
 
 Your settings and saved sign-in live in `%LOCALAPPDATA%\TokenVault\Data`. Games, instances and mods live in
-`C:\TokenVault`. To uninstall, delete both folders and `TokenVault.exe`. To also remove the sandbox's network
-exemption, run `CheckNetIsolation LoopbackExempt -d -n=TokenVault.MinecraftSandbox` as administrator.
+`C:\TokenVault`. To uninstall, use Windows **Settings → Apps → Installed apps**; it asks whether to delete your worlds
+and saved sign-in too, and keeps them unless you say yes. To also remove the sandbox's network exemption,
+run `CheckNetIsolation LoopbackExempt -d -n=TokenVault.MinecraftSandbox` as administrator.
 
 ## Building
 
@@ -150,7 +151,7 @@ You need the .NET 8 SDK on Windows.
 ```powershell
 dotnet build TokenVault.sln -c Release
 dotnet run --project tests/TokenVault.Tests -c Release
-./scripts/Build.ps1        # tests, then a single-file exe in artifacts/TokenVault
+./scripts/Build.ps1        # tests, then a single-file exe in artifacts/TokenVault and its installer
 ```
 
 | Project | What's in it |

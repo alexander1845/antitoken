@@ -53,14 +53,31 @@ jobs:
           SIGNING_CERT_PFX_BASE64: ${{ secrets.SIGNING_CERT_PFX_BASE64 }}
           SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         shell: pwsh
-        run: |
-          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX_BASE64))
-          try {
-            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
-            & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfx /p $env:SIGNING_CERT_PASSWORD artifacts/TokenVault/TokenVault.exe
-            if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
-          } finally { Remove-Item $pfx -Force }
+        run: ./scripts/Sign-File.ps1 artifacts/TokenVault/TokenVault.exe
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/Build-Installer.ps1
+      - if: runner.os == 'Windows' && env.HAS_SIGNING_CERT == 'true'
+        env:
+          SIGNING_CERT_PFX_BASE64: ${{ secrets.SIGNING_CERT_PFX_BASE64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        shell: pwsh
+        run: ./scripts/Sign-File.ps1 artifacts/installer/TokenVault-Setup.exe
+      - name: Install, open, update and uninstall it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/Test-Installer.ps1 -Setup artifacts/installer/TokenVault-Setup.exe -OutDir artifacts/installer-check
+      - if: runner.os == 'Windows' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-check
+          path: artifacts/installer-check
+          if-no-files-found: ignore
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TokenVault-Setup
+          path: artifacts/installer/TokenVault-Setup.exe
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
@@ -83,6 +100,10 @@ jobs:
         with:
           name: TokenVault-win-x64
           path: TokenVault
+      - uses: actions/download-artifact@v4
+        with:
+          name: TokenVault-Setup
+      # Players download the installer. Installed copies update from the zip, which the signed manifest describes.
       - run: zip -r TokenVault-win-x64.zip TokenVault
       # The signed manifest is what lets installed copies update themselves. The private key is only used here, from the
       # UPDATE_SIGNING_KEY secret; the signature is checked against UPDATE_PUBLIC_KEY before anything is published.
@@ -111,7 +132,9 @@ jobs:
           base64 -w0 "$RUNNER_TEMP/manifest.sig" > TokenVault-update.json.sig
       - uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
           files: |
+            TokenVault-Setup.exe
             TokenVault-win-x64.zip
             TokenVault-update.json
             TokenVault-update.json.sig
