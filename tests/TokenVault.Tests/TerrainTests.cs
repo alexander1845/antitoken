@@ -15,16 +15,12 @@ internal static class TerrainTests
         if (first.SequenceEqual(Terrain.Render(second.Id)))
             throw new Exception("Separate instances rendered identical terrain.");
 
-        // The thumbnail samples the same map rather than rerolling smaller terrain.
-        const int size = Terrain.ThumbnailSize;
-        const int left = Terrain.Width * 2 / 3 - size * 3, top = Terrain.Height / 2 - size * 3;
-        var tile = Terrain.Render(instance.Id, thumbnail: true);
-        if (tile.Length != size * size || first.Length != Terrain.Width * Terrain.Height || first.Contains(0))
-            throw new Exception("Incomplete terrain image.");
-        for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-                if (tile[y * size + x] != first[(top + y * 6) * Terrain.Width + left + x * 6 + 5])
-                    throw new Exception("Sidebar and banner show different terrain.");
+        if (first.Length != Terrain.Width * Terrain.Height || first.Contains(0)) throw new Exception("Incomplete terrain image.");
+        var icon = Terrain.RenderIcon(instance.Id);
+        if (icon.Length != Terrain.IconSize * Terrain.IconSize || icon.Contains(0)) throw new Exception("Incomplete instance icon.");
+        if (!icon.SequenceEqual(Terrain.RenderIcon(instance.Id))) throw new Exception("The same instance must keep its icon.");
+        int looks = Enumerable.Range(0, 200).Select(i => string.Join(',', Terrain.RenderIcon("instance " + i))).Distinct().Count();
+        if (looks < 25) throw new Exception($"Instance icons look too alike: only {looks} different ones.");
         var cover = Terrain.RenderCover(instance.Id);
         const int coverLeft = Terrain.Width * 2 / 3 - Terrain.CoverWidth * 3 / 2, coverTop = (Terrain.Height - Terrain.CoverHeight * 3) / 2;
         if (cover.Length != Terrain.CoverWidth * Terrain.CoverHeight || cover.Contains(0)) throw new Exception("Incomplete home page cover.");

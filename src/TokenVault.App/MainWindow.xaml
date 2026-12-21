@@ -89,10 +89,6 @@
                 <ToolTip><StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}"/></StackPanel></ToolTip>
               </Border.ToolTip>
               <Border.Background><ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/></Border.Background>
-              <!-- Landscapes can look alike this small, so the first letter helps tell them apart. -->
-              <Border Background="#66071923" CornerRadius="11" Visibility="{Binding ShowInitial}">
-                <TextBlock Text="{Binding Initial}" Foreground="White" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
             </Border>
           </DataTemplate>
         </ListBox.ItemTemplate>

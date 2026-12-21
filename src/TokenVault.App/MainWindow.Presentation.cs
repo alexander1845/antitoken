@@ -120,9 +120,9 @@ public partial class MainWindow
 
 internal static class InstanceArt
 {
-    internal static BitmapSource Create(string id, bool thumbnail = false) => thumbnail
-        ? Picture(Terrain.Render(id, thumbnail: true), Terrain.ThumbnailSize, Terrain.ThumbnailSize)
-        : Picture(Terrain.Render(id), Terrain.Width, Terrain.Height);
+    internal static BitmapSource Create(string id) => Picture(Terrain.Render(id), Terrain.Width, Terrain.Height);
+
+    internal static BitmapSource CreateIcon(string id) => Picture(Terrain.RenderIcon(id), Terrain.IconSize, Terrain.IconSize);
 
     internal static BitmapSource CreateCover(string id) => Picture(Terrain.RenderCover(id), Terrain.CoverWidth, Terrain.CoverHeight);
 
@@ -137,5 +137,5 @@ internal static class InstanceArt
 public sealed partial record LibraryRow
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TokenVault.Packs.Instance, ImageSource> Thumbnails = new();
-    public ImageSource Thumbnail => Icon ?? Thumbnails.GetValue(Instance, static i => InstanceArt.Create(i.Id, thumbnail: true));
+    public ImageSource Thumbnail => Icon ?? Thumbnails.GetValue(Instance, static i => InstanceArt.CreateIcon(i.Id));
 }

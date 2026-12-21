@@ -120,7 +120,6 @@ public partial class MainWindow
 public sealed partial record LibraryRow
 {
     public ImageSource? Icon { get; init; }
-    public Visibility ShowInitial => Icon is null ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public sealed partial record ModRow : INotifyPropertyChanged

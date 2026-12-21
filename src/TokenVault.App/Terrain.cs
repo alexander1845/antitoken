@@ -1,10 +1,10 @@
 namespace TokenVault.App;
 
-// A local, deterministic isometric map. Its only input is the instance ID. Every size renders
-// the same scene: thumbnails and home page covers sample the middle of the valley.
+// A local, deterministic isometric map. Its only input is the instance ID. Covers on the home page sample the middle
+// of the same valley. The small icon is one block of it, since a whole valley is unreadable at that size.
 internal sealed class Terrain
 {
-    internal const int Width = 1920, Height = 640, ThumbnailSize = 72, CoverWidth = 400, CoverHeight = 180;
+    internal const int Width = 1920, Height = 640, IconSize = 126, CoverWidth = 400, CoverHeight = 180;
     private const int Unit = 12;
     private enum Biome { Forest, Basalt, Frost, Dunes, Crystal, Blossom }
     private record Palette(int Ground, int Ridge, int Water, int Ripple, int Haze);
@@ -16,6 +16,17 @@ internal sealed class Terrain
         new(0xD68348, 0xFFE19B, 0xC75438, 0xEC9051, 0xFFCC94),
         new(0x352C62, 0x936ED0, 0x191731, 0x8F49DC, 0x9D75D3),
         new(0x369477, 0xB9DD82, 0x376793, 0x80DECB, 0xFFCDDF)
+    ];
+
+    // Behind the icon's block. Several for each kind of land, so two forests still look different.
+    private static readonly int[][] Backdrops =
+    [
+        [0x3D4FA3, 0xD98A3D, 0x7B4397, 0x3E8FC4, 0xC4574F, 0xE3B94E],
+        [0x2B4A7F, 0x1F6E72, 0xD9A441, 0x5C4B8A, 0x7E8C99, 0x3F7D4E],
+        [0x33508F, 0xC65A66, 0x6A4C9C, 0x1F7F7A, 0xDB8E45, 0x3A4656],
+        [0x2F7F9E, 0x6B4A99, 0x3B5BA8, 0x2C8A6B, 0xA84A5E, 0x44566B],
+        [0x1F7C80, 0xD08A3A, 0x2F5AA0, 0xB84E7A, 0x4B8A57, 0x5A6675],
+        [0x2A6F8F, 0x4A4FA0, 0x2F8068, 0xD19A45, 0x7A3F6E, 0x3E4C5E]
     ];
 
     private readonly Random random;
@@ -33,16 +44,23 @@ internal sealed class Terrain
         biome = (Biome)random.Next(Palettes.Length);
         palette = Palettes[(int)biome];
         (this.width, this.height, this.step) = (width, height, step);
-        offsetX = width == Width ? 0 : Width * 2 / 3 - width * step / 2;
-        offsetY = (Height - height * step) / 2;
+        offsetX = width is Width or IconSize ? 0 : Width * 2 / 3 - width * step / 2;
+        offsetY = height == IconSize ? 0 : (Height - height * step) / 2;
         pixels = new int[width * height];
     }
 
-    internal static int[] Render(string id, bool thumbnail = false)
+    internal static int[] Render(string id)
     {
-        var map = thumbnail ? new Terrain(id, ThumbnailSize, ThumbnailSize, 6) : new Terrain(id, Width, Height, 1);
+        var map = new Terrain(id, Width, Height, 1);
         map.Draw();
         return map.pixels;
+    }
+
+    internal static int[] RenderIcon(string id)
+    {
+        var icon = new Terrain(id, IconSize, IconSize, 1);
+        icon.DrawIcon();
+        return icon.pixels;
     }
 
     internal static int[] RenderCover(string id)
@@ -97,9 +115,21 @@ internal sealed class Terrain
         }
     }
 
-    private void Landmark(int x, int y, double fog)
+    private void DrawIcon()
     {
-        int size = random.Next(8, 13);
+        int[] choices = Backdrops[(int)biome];
+        int backdrop = choices[random.Next(choices.Length)];
+        for (int y = 0; y < height; y++)
+            pixels.AsSpan(y * width, width).Fill(Mix(Mix(backdrop, 0xFFFFFF, .16), Mix(backdrop, 0x000000, .22), (double)y / height));
+        const int middle = IconSize / 2, top = 82;
+        Block(middle, top, 20, 21, Mix(palette.Ground, biome is Biome.Forest or Biome.Blossom ? 0x7A4E33 : 0x14202B, biome is Biome.Forest or Biome.Blossom ? .85 : .25), 0);
+        Block(middle, top, 20, 8, Mix(palette.Ground, palette.Ridge, .45), 0);
+        Landmark(middle, top, 0, 9);
+    }
+
+    private void Landmark(int x, int y, double fog, int size = 0)
+    {
+        if (size == 0) size = random.Next(8, 13);
         switch (biome)
         {
             case Biome.Forest:
