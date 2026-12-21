@@ -247,23 +247,23 @@
             <UniformGrid Columns="3" Margin="0,0,-12,0">
               <RadioButton x:Name="ThemeDark" Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="dark" Checked="Theme_Checked" AutomationProperties.Name="Dark" ToolTip="Dark">
                     <Grid><Border Background="#0F1316" BorderBrush="#30373D" BorderThickness="1" CornerRadius="8"/>
-                      <Border Background="#15191D" BorderBrush="#30373D" BorderThickness="0,0,1,0" CornerRadius="7,0,0,7" Width="18" Margin="1" HorizontalAlignment="Left"/>
-                      <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
+                      <Border Background="#15191D" BorderBrush="#30373D" BorderThickness="0,0,0,1" CornerRadius="7,7,0,0" Height="11" Margin="1" VerticalAlignment="Top"/>
+                      <StackPanel Margin="12,19,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
                         <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid>
               </RadioButton>
               <RadioButton x:Name="ThemeLight" Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="light" Checked="Theme_Checked" AutomationProperties.Name="Light" ToolTip="Light">
                     <Grid><Border Background="#F5F7F8" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="8"/>
-                      <Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="0,0,1,0" CornerRadius="7,0,0,7" Width="18" Margin="1" HorizontalAlignment="Left"/>
-                      <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
+                      <Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="0,0,0,1" CornerRadius="7,7,0,0" Height="11" Margin="1" VerticalAlignment="Top"/>
+                      <StackPanel Margin="12,19,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
                         <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid>
               </RadioButton>
               <RadioButton x:Name="ThemeSystem" Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="system" Checked="Theme_Checked" AutomationProperties.Name="Match Windows" ToolTip="Match Windows">
                     <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><Grid ClipToBounds="True"><Border Background="#0F1316" BorderBrush="#30373D" BorderThickness="1" CornerRadius="8"/>
-                      <Border Background="#15191D" BorderBrush="#30373D" BorderThickness="0,0,1,0" CornerRadius="7,0,0,7" Width="18" Margin="1" HorizontalAlignment="Left"/>
-                      <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
+                      <Border Background="#15191D" BorderBrush="#30373D" BorderThickness="0,0,0,1" CornerRadius="7,7,0,0" Height="11" Margin="1" VerticalAlignment="Top"/>
+                      <StackPanel Margin="12,19,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
                         <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid><Grid Grid.Column="1" ClipToBounds="True"><Border Background="#F5F7F8" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="8"/>
-                      <Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="0,0,1,0" CornerRadius="7,0,0,7" Width="18" Margin="1" HorizontalAlignment="Left"/>
-                      <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
+                      <Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="0,0,0,1" CornerRadius="7,7,0,0" Height="11" Margin="1" VerticalAlignment="Top"/>
+                      <StackPanel Margin="12,19,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
                         <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid></Grid>
               </RadioButton>
             </UniformGrid>
