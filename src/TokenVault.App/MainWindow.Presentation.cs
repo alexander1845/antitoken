@@ -25,7 +25,7 @@ public partial class MainWindow
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         e.Handled = true;
-        bool scan = !home && TabScan.IsChecked == true;
+        bool scan = OnInstance && TabScan.IsChecked == true;
         e.Effects = (scan ? !Scanner.IsScanning : !busy) && Workspace.IsEnabled ? DragDropEffects.Copy : DragDropEffects.None;
         if (e.Effects == DragDropEffects.None || DropTarget.IsVisible) return;
         DropHint.Text = scan ? "Drop to check these files. Nothing gets installed." : $"Mods go to {Selected?.Name}. Packs create new instances.";
@@ -35,11 +35,9 @@ public partial class MainWindow
     private void UpdateLayers()
     {
         bool prompt = Overlay.Visibility == Visibility.Visible;
-        bool settingsOpen = Drawer.Visibility == Visibility.Visible;
         bool setup = Onboarding.Visibility == Visibility.Visible;
-        Sidebar.IsEnabled = Workspace.IsEnabled = !prompt && !settingsOpen && !setup;
-        Onboarding.IsEnabled = Drawer.IsEnabled = !prompt;
-        SettingsButton.IsEnabled = !prompt && !settingsOpen;
+        Sidebar.IsEnabled = TitleActions.IsEnabled = Workspace.IsEnabled = !prompt && !setup;
+        Onboarding.IsEnabled = !prompt;
     }
 
     private void HandleShortcut(object sender, KeyEventArgs e)
@@ -50,7 +48,7 @@ public partial class MainWindow
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Enter && LibraryFilter.IsKeyboardFocused)
+        if (e.Key == Key.Enter && Home.IsFiltering)
         {
             e.Handled = true; // Enter in the instance filter must not start the game
             return;
@@ -58,14 +56,14 @@ public partial class MainWindow
         if (e.Key == Key.Escape)
         {
             if (NewVersion.IsDropDownOpen || NewLoader.IsDropDownOpen || ModSort.IsDropDownOpen) return;
-            if (LibraryFilter.IsKeyboardFocused && LibraryFilter.Text.Length > 0) { LibraryFilter.Clear(); e.Handled = true; return; }
             if (Overlay.IsVisible) DialogSecondary_Click(this, e);
-            else if (Drawer.IsVisible) CloseDrawer();
+            else if (Home.IsFiltering) Home.ClearFilter();
+            else if (page == Page.Settings) Show(beforeSettings);
             else if (ModFilter.IsKeyboardFocused && ModFilter.Text.Length > 0) ModFilter.Clear();
             else return;
         }
         else if (!Workspace.IsEnabled || e.IsRepeat) return;
-        else if (e.Key == Key.F2 && !home && Keyboard.Modifiers == ModifierKeys.None) EditInstance_Click(this, e);
+        else if (e.Key == Key.F2 && OnInstance && Keyboard.Modifiers == ModifierKeys.None) EditInstance_Click(this, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             switch (e.Key)
@@ -75,7 +73,7 @@ public partial class MainWindow
                 case Key.I when !busy: Import_Click(this, e); break;
                 // Pasting a friend's code anywhere takes you straight to it.
                 case Key.V when !busy && Keyboard.FocusedElement is not TextBox && PackSharing.ClipboardCode() is { } code: EnterFriendCode(code); break;
-                case Key.OemComma: Drawer_Open(this, e); break;
+                case Key.OemComma: OpenSettings(GeneralTab); break;
                 case Key.L: OpenLog(); break;
                 case Key.D1 or Key.NumPad1: OpenTab(TabMods); break;
                 case Key.D2 or Key.NumPad2: OpenTab(TabFind); ModSearch.Focus(); break;
@@ -118,12 +116,6 @@ public partial class MainWindow
         InstalledScroll.ScrollToTop();
     }
 
-    private void SettingsFeedback(string message, string tone)
-    {
-        DrawerStatus.Text = message;
-        DrawerStatus.Foreground = Brush(tone);
-        DrawerStatus.Visibility = Visibility.Visible;
-    }
 }
 
 internal static class InstanceArt

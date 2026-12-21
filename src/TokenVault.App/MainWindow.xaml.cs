@@ -79,23 +79,14 @@ public partial class MainWindow : Window
             DropTarget.Visibility = Visibility.Collapsed;
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
             e.Handled = true;
-            if (!home && TabScan.IsChecked == true) { if (Workspace.IsEnabled) await Scanner.ScanPathsAsync(files); }
+            if (OnInstance && TabScan.IsChecked == true) { if (Workspace.IsEnabled) await Scanner.ScanPathsAsync(files); }
             else if (!busy && Workspace.IsEnabled) await ImportAsync(files);
         };
         ServersView.CountChanged += count => ServerCount.Text = count == 0 ? "" : "  " + count;
         ServersView.QuickPlay += server => _ = StartGameAsync(server);
         ServersView.Status += text => Status(text);
         RestoreWindowSize();
-        Closed += (_, _) => RememberWindowSize();
-        LimitsList.ItemsSource = new[]
-        {
-            new Limit("Actions inside the game", "While you're on a server, a bad mod controls that connection: it can chat, trade, give items away or hand the connection to someone else until you disconnect. Use Disconnect at the top of Token Vault if anything looks wrong. It can't sign in as you afterwards."),
-            new Limit("Signed chat", "With signed chat on, a mod can copy the chat-signing key and sign chat as you for about two days. Turn it off above if your servers don't need it."),
-            new Limit("Servers you add", "A server on your list can quietly pass your sign-in on to a different server. Only add servers you trust."),
-            new Limit("Malware outside the sandbox", "Programs already running on your PC as you (or as administrator) can read anything you can."),
-            new Limit("Other launchers", "Playing these mods in another launcher removes this protection. Use Token Vault for modded play."),
-            new Limit("Fake login screens", "A mod can draw a fake login screen. Token Vault never asks for your password inside the game.")
-        };
+        Closed += (_, _) => { SaveSettingText(); RememberWindowSize(); };
     }
 
     private Instance? Selected => (Library.SelectedItem as LibraryRow)?.Instance;
@@ -118,6 +109,7 @@ public partial class MainWindow : Window
             }
             try { JavaLauncher.CleanStaleRuns(); } catch (IOException) { }
             try { sandbox = GameSandbox.Open(); } catch (Exception ex) { Log("Sandbox: " + Describe(ex)); }
+            if (File.Exists(AppPaths.RefreshCache)) Log($"Saved sign-in: encrypted with {RefreshCache.Protection(AppPaths.RefreshCache)}.");
             PrepareFolders();
         }
         catch (Exception ex) { Error(ex); }
@@ -163,8 +155,7 @@ public partial class MainWindow : Window
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
-        home = false;
-        UpdateViews();
+        Show(Page.Instance);
     }
 
     private void SharePack_Click(object sender, RoutedEventArgs e)
@@ -190,6 +181,7 @@ public partial class MainWindow : Window
             string old = $" (old v{before.PackRevision})";
             before.Name = before.Name[..Math.Min(before.Name.Length, 60 - old.Length)] + old;
             (added.Pinned, before.Pinned) = (pinned, false);
+            (added.LastPlayed, added.PlayedMinutes) = (before.LastPlayed, before.PlayedMinutes);
         }
         instances.Add(added);
         try { InstanceStore.Save(instances); }
@@ -236,7 +228,7 @@ public partial class MainWindow : Window
         using var cts = new CancellationTokenSource();
         running = cts;
         playing = instance;
-        LeaveHome(); // the launch steps show on the instance
+        ShowInstance(); // the launch steps show on the instance
         SetBusy(true);
         SetPlayButton(stop: true);
         HideBanner();
@@ -282,6 +274,7 @@ public partial class MainWindow : Window
             RefreshSecurity();
             var game = sandbox;
             var started = DateTime.UtcNow;
+            playingSince = started;
             telemetry.Track("game_launched", new Dictionary<string, string> { ["minecraft_version"] = instance.MinecraftVersion, ["loader"] = instance.Loader });
             if (join is not null) Log($"Joining {join.Name} as soon as Minecraft starts.");
             // The sandbox may not confine the mouse itself, so Token Vault holds it in the game window while it's captured.
@@ -300,7 +293,7 @@ public partial class MainWindow : Window
                     cursorLock = CursorLock.Start(process);
                 }, join));
             }
-            finally { cursorLock?.Dispose(); }
+            finally { cursorLock?.Dispose(); CountPlaytime(); }
             telemetry.Track("game_exited", new Dictionary<string, string>
             {
                 ["result"] = code == 0 ? "ok" : "error", ["minutes"] = ((int)(DateTime.UtcNow - started).TotalMinutes).ToString(System.Globalization.CultureInfo.InvariantCulture)
@@ -324,6 +317,17 @@ public partial class MainWindow : Window
             RefreshAccount();
             RefreshLibrary(instance.Id);
         }
+    }
+
+    private DateTime? playingSince;
+
+    // Adds the game session that just ended to the instance's playtime. Safe to call twice.
+    private void CountPlaytime()
+    {
+        if (playingSince is not { } since || playing is not { } instance) return;
+        playingSince = null;
+        instance.PlayedMinutes += Math.Max(0, (long)(DateTime.UtcNow - since).TotalMinutes);
+        try { InstanceStore.Save(instances); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     // ----- Launch progress card -----
@@ -436,7 +440,7 @@ public partial class MainWindow : Window
     {
         Onboarding.Visibility = Visibility.Visible;
         NavBack.Visibility = Visibility.Hidden;
-        SettingsButton.Visibility = Visibility.Collapsed;
+        TitleActions.Visibility = Visibility.Collapsed;
         UpdateLayers();
         StatisticsCard.Visibility = telemetry.Configured ? Visibility.Visible : Visibility.Collapsed;
         OnboardingStatistics.IsChecked = settings.ShareUsageStatistics == true;
@@ -530,7 +534,7 @@ public partial class MainWindow : Window
         TrySaveSettings();
         Onboarding.Visibility = Visibility.Collapsed;
         NavBack.Visibility = Visibility.Visible;
-        SettingsButton.Visibility = Visibility.Visible;
+        TitleActions.Visibility = Visibility.Visible;
         UpdateLayers();
         RefreshSecurity();
         RefreshAccount();
@@ -540,38 +544,6 @@ public partial class MainWindow : Window
             : "Press Play when you're ready. Token Vault walks you through anything that's left.");
     }
 
-    // ===================== Settings drawer =====================
-
-
-    private void Drawer_Open(object sender, RoutedEventArgs e) => OpenSettings(ProtectionTab);
-
-    private void OpenSettings(RadioButton page)
-    {
-        if (Drawer.IsVisible) return;
-        LoadSettingsPage();
-        DrawerStatus.Visibility = Visibility.Collapsed;
-        page.IsChecked = true;
-        if (ActivityTab.IsChecked == true) unseenBlocks = 0;
-        RefreshSecurity();
-        Drawer.Visibility = Visibility.Visible;
-        ProtectionScroll.ScrollToTop();
-        ActivityScroll.ScrollToTop();
-        LauncherScroll.ScrollToTop();
-        UpdateLayers();
-        CloseSettings.Focus();
-        if (!SystemParameters.ClientAreaAnimation) return;
-        DrawerSlide.BeginAnimation(TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(DrawerPanel.Width, 0, TimeSpan.FromMilliseconds(180))
-            { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
-    }
-
-    private void Drawer_Close(object sender, RoutedEventArgs e) => CloseDrawer();
-    private void Drawer_Scrim(object sender, MouseButtonEventArgs e) => CloseDrawer();
-    private void CloseDrawer()
-    {
-        Drawer.Visibility = Visibility.Collapsed;
-        UpdateLayers();
-        SettingsButton.Focus();
-    }
     // ===================== Account =====================
 
     private async Task<MinecraftIdentity> EnsureSignedInAsync(CancellationToken ct)
@@ -635,15 +607,19 @@ public partial class MainWindow : Window
     {
         bool saved = File.Exists(AppPaths.RefreshCache);
         string? name = identity?.Profile.Name;
-        AccountName.Text = name ?? (saved ? "Saved account" : "Not signed in");
-        AccountName.ToolTip = name ?? (saved ? "Signs in when you press Play" : "You can sign in when you press Play");
+        AccountName.Text = name ?? (saved ? "Saved account" : "Sign in");
+        AccountButton.ToolTip = name is not null ? "Signed in with Microsoft" : saved ? "Signs in when you press Play" : "Sign in with Microsoft";
         AccountTile.Background = name is null ? Brush("Selected") : Tiles.For(name);
         AccountInitial.Text = name is null ? "\uE77B" : name[..1].ToUpperInvariant();
         AccountInitial.FontFamily = name is null ? (FontFamily)FindResource("IconFont") : (FontFamily)FindResource("UiFont");
         AccountInitial.Foreground = name is null ? Brush("Secondary") : Brushes.White;
-        SignInButton.Visibility = name is null ? Visibility.Visible : Visibility.Collapsed;
-        SignOutButton.Visibility = name is not null || saved ? Visibility.Visible : Visibility.Collapsed;
-        SignOutButton.Margin = new Thickness(SignInButton.Visibility == Visibility.Visible ? 8 : 0, 0, 0, 0);
+        AccountTileLarge.Background = AccountTile.Background;
+        (AccountInitialLarge.Text, AccountInitialLarge.FontFamily, AccountInitialLarge.Foreground) = (AccountInitial.Text, AccountInitial.FontFamily, AccountInitial.Foreground);
+        AccountTitle.Text = name ?? (saved ? "Saved account" : "Not signed in");
+        AccountDetail.Text = name is not null ? "Signed in with Microsoft." : saved ? "Signs in by itself when you press Play." : "Sign in to play. Your browser opens Microsoft's own page.";
+        AccountSignIn.Visibility = name is null && !saved ? Visibility.Visible : Visibility.Collapsed;
+        ForgetButton.Visibility = SignOutItem.Visibility = name is not null || saved ? Visibility.Visible : Visibility.Collapsed;
+        SignInItem.Visibility = name is null ? Visibility.Visible : Visibility.Collapsed;
         if (IsLoaded) RefreshSecurity();
         Home.ShowGreeting(name);
     }
@@ -690,7 +666,7 @@ public partial class MainWindow : Window
         Sharing.Select(instance);
         InstanceTitle.Text = instance.Name;
         ShowLandscape(instance.Id);
-        MissingPanel.Visibility = !home && instance.Missing.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MissingPanel.Visibility = OnInstance && instance.Missing.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         MissingTitle.Text = instance.Missing.Count == 1 ? "1 file needs downloading by hand" : $"{instance.Missing.Count} files need downloading by hand";
         MissingList.ItemsSource = instance.Missing;
 
@@ -709,6 +685,7 @@ public partial class MainWindow : Window
         InstanceFacts.Text = $"Minecraft {instance.MinecraftVersion}   ·   " +
             (instance.Loader == "vanilla" ? "Vanilla" : GameInstaller.LoaderName(instance.Loader) + " " + (instance.LoaderVersion ?? "(latest)"));
         if (instance.LastPlayed is { } played) InstanceFacts.Text += "   ·   Played " + Ago(played);
+        if (instance.PlayedMinutes > 0) InstanceFacts.Text += "   ·   " + Playtime(instance.PlayedMinutes) + " in total";
         InstanceFacts.ToolTip = InstanceFacts.Text + "   ·   " + ModSummary(mods);
         ShowInstalledMods();
         if (ModrinthList.ItemsSource is IEnumerable<ModrinthRow> rows)
@@ -1038,32 +1015,17 @@ public partial class MainWindow : Window
     private void RefreshSecurity()
     {
         bool? network = sandbox?.IsSetUp();
-        bool saved = File.Exists(AppPaths.RefreshCache);
         ConfirmJoinsSwitch.IsChecked = settings.ConfirmJoins;
         ClipboardSwitch.IsChecked = settings.AllowClipboard;
         ChatSigningSwitch.IsChecked = settings.AllowChatSigning;
         RememberSwitch.IsChecked = settings.RememberSignIn;
-        NetworkOk.Visibility = network == true ? Visibility.Visible : Visibility.Collapsed;
-        NetworkButton.Visibility = network == true || sandbox is null ? Visibility.Collapsed : Visibility.Visible;
-        NetworkDetail.Text = sandbox is null ? "Windows couldn't create the sandbox, so Token Vault won't start the game."
-            : network == true ? "Windows has granted sandbox access."
-            : "Requires one-time administrator approval.";
-        SavedDetail.Text = identity is not null ? $"Signed in as {identity.Profile.Name}. Sign out to remove it from this PC."
-            : saved ? $"A sign-in is saved on this PC, encrypted with {RefreshCache.Protection(AppPaths.RefreshCache)}. Sign out to remove it." : "Nothing saved on this PC.";
-        ForgetButton.IsEnabled = !busy && (identity is not null || saved);
-
-        var issues = new List<string>();
-        if (sandbox is null) issues.Add("the sandbox is unavailable");
-        if (!settings.ConfirmJoins) issues.Add("joins aren't confirmed");
-        if (settings.AllowClipboard) issues.Add("the game can read your clipboard");
-        bool failed = sandbox is null;
-        SecurityTitle.Text = failed ? "Sandbox unavailable" : issues.Count > 0 ? "Review protection"
-            : network == false ? "Finish the sandbox setup" : "Your login is protected";
-        SecuritySummary.Text = failed ? "Minecraft needs the Windows sandbox to start."
-            : issues.Count > 0 ? "Protection changed. " + char.ToUpperInvariant(issues[0][0]) + issues[0][1..] + "."
-            : network == false ? "Approve the sandbox once before playing." : "Mods only get a stand-in login. The real one stays in Token Vault.";
-        SecurityShield.Stroke = Brush(failed ? "Bad" : issues.Count > 0 || network == false ? "Warn" : "Good");
+        SetupRow.Visibility = network == true ? Visibility.Collapsed : Visibility.Visible;
+        NetworkButton.Visibility = sandbox is null ? Visibility.Collapsed : Visibility.Visible;
+        NetworkRow.Header = sandbox is null ? "This PC can't run the sandbox" : "Finish setup";
+        NetworkRow.Tag = sandbox is null ? "Token Vault won't start Minecraft without it. The log under Advanced says why." : "Windows asks for permission once. After that you can play.";
         RefreshVaultStatus(network);
+        int blocked = activity.Count(a => a.Alert);
+        ActivitySummary.Text = blocked switch { 0 => "Last 30 days", 1 => "Last 30 days  ·  1 thing blocked", _ => $"Last 30 days  ·  {blocked} things blocked" };
         ActivityList.ItemsSource = activity.ToList();
         ActivityEmpty.Visibility = activity.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearActivityButton.Visibility = activity.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -1188,7 +1150,6 @@ public partial class MainWindow : Window
 
     private void LoadSettingsPage()
     {
-        MemoryBox.Text = settings.MemoryMb.ToString(System.Globalization.CultureInfo.InvariantCulture);
         LoadMemoryPresets();
         loadingTheme = true;
         (settings.Theme switch { "light" => ThemeLight, "system" => ThemeSystem, _ => ThemeDark }).IsChecked = true;
@@ -1196,53 +1157,81 @@ public partial class MainWindow : Window
         JavaBox.Text = settings.JavaPath;
         DeviceCodeBox.IsChecked = settings.UseDeviceCode;
         ClientIdBox.Text = settings.ClientId;
-        ClientIdHint.Text = $"Empty uses the built-in public ID ({AuthenticationDefaults.BuiltInClientName}'s).";
+        bool installs = BuildInfo.UpdatePublicKey.Length > 0;
+        UpdatesRow.Header = installs ? "Update automatically" : "Look for updates";
+        UpdatesRow.Tag = installs ? "New versions install quietly and start the next time you open Token Vault." : "Token Vault tells you when there's a new version.";
         UpdatesBox.IsChecked = settings.CheckForUpdates;
-        UpdatesHint.Text = BuildInfo.UpdatePublicKey.Length > 0
-            ? $"Checks GitHub for new releases and installs one only if its signature matches Token Vault's release key. This is version {BuildInfo.Version}."
-            : $"Checks GitHub for new releases and tells you about them. This build can't verify updates itself, so it doesn't install them. This is version {BuildInfo.Version}.";
+        VersionRow.Header = "Token Vault " + BuildInfo.Version;
         StatisticsBox.IsChecked = settings.ShareUsageStatistics == true;
-        StatisticsBox.IsEnabled = telemetry.Configured;
-        StatisticsHint.Text = telemetry.Configured
-            ? "Which features are used and whether launches and joins work. Never your account, servers, mods, files or anything from the game."
-            : "This build doesn't send statistics.";
+        StatisticsSetting.Visibility = telemetry.Configured ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void SettingsSave_Click(object sender, RoutedEventArgs e)
+    // Tries the change on a copy first, so a value that isn't allowed never reaches the live settings.
+    private bool SaveSetting(Action<Configuration> change)
     {
         var next = settings.Clone();
-        next.JavaPath = JavaBox.Text.Trim();
-        next.UseDeviceCode = DeviceCodeBox.IsChecked == true;
-        next.ClientId = ClientIdBox.Text.Trim();
-        next.CheckForUpdates = UpdatesBox.IsChecked == true;
-        if (telemetry.Configured) next.ShareUsageStatistics = StatisticsBox.IsChecked == true;
-        bool consented = next.ShareUsageStatistics == true && settings.ShareUsageStatistics != true;
-        if (!int.TryParse(MemoryBox.Text, out int memory) || memory is < 512 or > 65536) { Error("Memory must be between 512 and 65536 MB."); return; }
-        next.MemoryMb = memory;
+        change(next);
         try { next.Save(AppPaths.Config); }
-        catch (InvalidDataException ex) { Error(ex.Message); return; }
-        if (next.ClientId != settings.ClientId) { identity?.Dispose(); identity = null; } // a different app means signing in again
-        settings = next;
-        ServersView.Initialize(settings);
-        if (consented) telemetry.Track("consent_given");
-        if (settings.CheckForUpdates && update is null) _ = CheckForUpdateAsync();
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Error(ex is InvalidDataException ? ex.Message : "Couldn't save that. Check that Token Vault can write to its data folder.");
+            LoadSettingsPage();
+            return false;
+        }
+        change(settings);
         HideBanner();
-        Status("Settings saved");
-        RefreshSecurity();
-        RefreshAccount();
+        return true;
     }
 
-    private void SettingsRevert_Click(object sender, RoutedEventArgs e)
+    private void Updates_Click(object sender, RoutedEventArgs e)
     {
-        LoadSettingsPage();
-        DrawerStatus.Visibility = Visibility.Collapsed;
+        bool on = UpdatesBox.IsChecked == true;
+        if (SaveSetting(s => s.CheckForUpdates = on) && on && update is null) _ = CheckForUpdateAsync();
+    }
+
+    private void Statistics_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = StatisticsBox.IsChecked == true;
+        if (SaveSetting(s => s.ShareUsageStatistics = on) && on) telemetry.Track("consent_given");
+    }
+
+    private void DeviceCode_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = DeviceCodeBox.IsChecked == true;
+        SaveSetting(s => s.UseDeviceCode = on);
+    }
+
+    private void SettingText_Done(object sender, KeyboardFocusChangedEventArgs e) => SaveSettingText();
+
+    private void SettingText_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true; // must not reach the default Play button
+        SaveSettingText();
+    }
+
+    // The two typed settings save when you leave the field, press Enter or close the page.
+    private void SaveSettingText()
+    {
+        if (page != Page.Settings) return;
+        string java = JavaBox.Text.Trim(), client = ClientIdBox.Text.Trim();
+        if (java != settings.JavaPath && SaveSetting(s => s.JavaPath = java)) Status("Java saved");
+        if (client == settings.ClientId || !SaveSetting(s => s.ClientId = client)) return;
+        identity?.Dispose(); // a different app means signing in again
+        identity = null;
+        RefreshAccount();
+        Status("Microsoft app ID saved");
     }
 
     private void BrowseJava_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = "Choose java.exe (Java 25)", Filter = "java.exe|java.exe" };
-        if (dialog.ShowDialog(this) == true) JavaBox.Text = dialog.FileName;
+        var dialog = new OpenFileDialog { Title = "Choose java.exe", Filter = "java.exe|java.exe" };
+        if (dialog.ShowDialog(this) != true) return;
+        JavaBox.Text = dialog.FileName;
+        SaveSettingText();
     }
+
+    private void HowItWorks_Click(object sender, RoutedEventArgs e) => Open($"https://github.com/{BuildInfo.UpdateRepository}#how-it-protects-you");
 
     private void OpenInstall_Click(object sender, RoutedEventArgs e) => Open(Directory.CreateDirectory(Configuration.Expand(settings.MinecraftDirectory)).FullName);
     private void OpenData_Click(object sender, RoutedEventArgs e) => Open(AppPaths.Data);
@@ -1393,6 +1382,7 @@ public partial class MainWindow : Window
         if (!await AskAsync("Quit Token Vault?", running is not null ? "Minecraft is still running. Quitting Token Vault closes the game too."
                 : "Your friend is still downloading your mods. They'll have to start again if you quit now.", "Quit", danger: true)) return;
         closeConfirmed = true;
+        CountPlaytime();
         running?.Cancel(); // the job object also ends the game when this process exits
         Close();
     }
@@ -1404,17 +1394,14 @@ public partial class MainWindow : Window
         PlayButton.IsEnabled = running is not null || (idle && sandbox is not null);
         Sharing.SetIdle(idle);
         ServersView.IsEnabled = idle; // also pauses status checks while a game runs
-        ImportButton.IsEnabled = idle;
-        NewInstanceButton.IsEnabled = idle;
+        AddButton.IsEnabled = idle;
         AddModsButton.IsEnabled = idle;
         MoreButton.IsEnabled = RenameButton.IsEnabled = idle;
         EmptyAddButton.IsEnabled = EmptyNewButton.IsEnabled = BulkMods.IsEnabled = idle;
         Library.IsEnabled = idle;
         Home.SetState(idle, playing, sandbox is not null);
         ModList.IsEnabled = idle;
-        SignInButton.IsEnabled = idle;
-        SignOutButton.IsEnabled = idle;
-        ForgetButton.IsEnabled = idle;
+        AccountButton.IsEnabled = AccountSignIn.IsEnabled = ForgetButton.IsEnabled = idle;
         if (idle && ProgressArea.Visibility == Visibility.Visible) { ProgressArea.Visibility = Visibility.Collapsed; HideToast(fade: true); }
     }
 
@@ -1425,11 +1412,6 @@ public partial class MainWindow : Window
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Status(text, fraction, tone)); return; }
         Log(text);
         if (launching && fraction is null) { LaunchDetail.Text = text; return; }
-        if (Drawer.IsVisible && fraction is null)
-        {
-            SettingsFeedback(text, tone ?? "Good");
-            return;
-        }
         StatusText.Text = text;
         StatusDot.Fill = Brush(tone ?? "Good");
         ProgressArea.Visibility = fraction is null ? Visibility.Collapsed : Visibility.Visible;
@@ -1485,7 +1467,6 @@ public partial class MainWindow : Window
 
     private void Error(string message)
     {
-        if (Drawer.IsVisible) SettingsFeedback(message, "Bad");
         ResetBanner();
         BannerText.Text = message;
         Banner.Visibility = Visibility.Visible;
@@ -1504,7 +1485,7 @@ public partial class MainWindow : Window
         MsalException { ErrorCode: "authentication_canceled" or "access_denied" or "authorization_declined" } => "Sign-in was canceled.",
         MsalException { ErrorCode: "code_expired" or "expired_token" } => "The sign-in code expired. Press Play to get a new one.",
         MsalException { ErrorCode: "invalid_client" or "unauthorized_client" } =>
-            "Microsoft rejected the application ID. Clear it in Settings to use the built-in one, or check your registration.",
+            "Microsoft didn't accept the app ID. Clear it under Settings > Advanced to use the built-in one.",
         MsalException msal => $"Microsoft sign-in didn't finish ({msal.ErrorCode}). Try again, or turn on \"Sign in with a code\" in Settings.",
         System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.AddressAlreadyInUse } or
             IOException { InnerException: Microsoft.AspNetCore.Connections.AddressInUseException } =>
@@ -1578,8 +1559,6 @@ public sealed record ActivityItem(string Glyph, Brush Brush, string Title, strin
     public string Time => When.ToLocalTime() is var t && t.Date == DateTime.Now.Date ? t.ToString("HH:mm")
         : t.ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture);
 }
-
-public sealed record Limit(string Title, string Detail);
 
 public sealed record LoaderItem(string Id)
 {

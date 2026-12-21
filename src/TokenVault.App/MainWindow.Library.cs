@@ -9,31 +9,10 @@ namespace TokenVault.App;
 
 public partial class MainWindow
 {
-    private List<LibraryRow> LibraryRows()
-    {
-        bool grouped = instances.Any(i => i.Pinned || i.Folder.Length > 0);
-        var rows = new List<LibraryRow>();
-        foreach (var group in instances.Where(LibraryMatches).OrderByDescending(i => i.Pinned)
-                     .ThenBy(i => i.Folder.Length == 0).ThenBy(i => i.Folder, StringComparer.OrdinalIgnoreCase)
-                     .GroupBy(i => (i.Pinned, i.Folder)))
-        {
-            string heading = group.Key.Pinned
-                ? group.Key.Folder.Length > 0 ? "Pinned · " + group.Key.Folder : "Pinned"
-                : group.Key.Folder.Length > 0 ? group.Key.Folder : "Unfiled";
-            bool first = true;
-            foreach (var i in group)
-            {
-                rows.Add(new LibraryRow(i)
-                {
-                    GroupHeading = grouped && first ? heading : "",
-                    Icon = i.IconPng is { Length: > 0 and <= 65536 } ? DecodeIcon(i.IconPng) : null
-                });
-                first = false;
-            }
-        }
-        UpdateLibrarySearch(rows.Count);
-        return rows;
-    }
+    // The order of the icon strip: pinned first, then by folder.
+    private List<LibraryRow> LibraryRows() => instances.OrderByDescending(i => i.Pinned)
+        .ThenBy(i => i.Folder.Length == 0).ThenBy(i => i.Folder, StringComparer.OrdinalIgnoreCase)
+        .Select(i => new LibraryRow(i) { Icon = i.IconPng is { Length: > 0 and <= 65536 } ? DecodeIcon(i.IconPng) : null }).ToList();
 
     private void EditInstance_Click(object sender, RoutedEventArgs e) => EditInstance(duplicate: false);
 
@@ -141,8 +120,7 @@ public partial class MainWindow
 public sealed partial record LibraryRow
 {
     public ImageSource? Icon { get; init; }
-    public string GroupHeading { get; init; } = "";
-    public Visibility ShowGroupHeading => GroupHeading.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ShowInitial => Icon is null ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public sealed partial record ModRow : INotifyPropertyChanged

@@ -110,15 +110,15 @@ function Add-SampleLibrary {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $now = [DateTimeOffset]::UtcNow
     $samples = @(
-        @{ Name = 'Survival with friends'; Loader = 'fabric'; Hours = 3; Mods = 14; Pinned = $true }
-        @{ Name = 'Create workshop'; Loader = 'neoforge'; Hours = 30; Mods = 23; Pinned = $false }
-        @{ Name = 'Plain vanilla'; Loader = 'vanilla'; Hours = 200; Mods = 0; Pinned = $false }
-        @{ Name = 'Mod testing'; Loader = 'quilt'; Hours = 0; Mods = 5; Pinned = $false })
+        @{ Name = 'Survival with friends'; Loader = 'fabric'; Hours = 3; Mods = 14; Pinned = $true; Minutes = 2540 }
+        @{ Name = 'Create workshop'; Loader = 'neoforge'; Hours = 30; Mods = 23; Pinned = $false; Minutes = 1130 }
+        @{ Name = 'Plain vanilla'; Loader = 'vanilla'; Hours = 200; Mods = 0; Pinned = $false; Minutes = 45 }
+        @{ Name = 'Mod testing'; Loader = 'quilt'; Hours = 0; Mods = 5; Pinned = $false; Minutes = 0 })
     $list = [System.Collections.Generic.List[object]]::new()
     Get-Instances | ForEach-Object { $list.Add($_) }
     foreach ($s in $samples) {
         $id = [Guid]::NewGuid().ToString('N')
-        $entry = [ordered]@{ Id = $id; Name = $s.Name; Folder = ''; Pinned = $s.Pinned; Source = 'New'; MinecraftVersion = $list[0].MinecraftVersion; Loader = $s.Loader; Missing = @() }
+        $entry = [ordered]@{ Id = $id; PlayedMinutes = $s.Minutes; Name = $s.Name; Folder = ''; Pinned = $s.Pinned; Source = 'New'; MinecraftVersion = $list[0].MinecraftVersion; Loader = $s.Loader; Missing = @() }
         if ($s.Hours) { $entry.LastPlayed = $now.AddHours(-$s.Hours).ToString('o') }
         $list.Add([pscustomobject]$entry)
         $mods = Join-Path $gameRoot "Instances\$id\mods"
@@ -148,9 +148,11 @@ Step 'servers'   { Invoke-Control 'Servers' 'RadioButton'; Set-Text 'Server addr
 Step 'share'     { Invoke-Control 'Share' 'RadioButton'; Save-Shot '12-share' }
 Step 'code'      { Invoke-Control 'I have a code' 'RadioButton'; Set-Text "Friend's code" 'TV1-00000-00000-00000-00000-0000' -Wait 500; Save-Shot '14-friend-code' }
 Step 'menu'      { Invoke-Control 'Mods' 'RadioButton'; Invoke-Control 'More actions' -Wait 800; Save-Shot '13-instance-menu'; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500 }
-Step 'settings'  { Invoke-Control 'Settings'; Save-Shot '06-protection'; Invoke-Control 'Close settings' }
+Step 'settings'  { Invoke-Control 'Settings'; Save-Shot '06-settings' }
+Step 'safety'    { Invoke-Control 'Account & safety' 'RadioButton'; Save-Shot '20-settings-safety' }
+Step 'advanced'  { Invoke-Control 'Advanced' 'RadioButton'; Save-Shot '21-settings-advanced' }
+Step 'reopen'    { Invoke-Control 'Home'; Invoke-Control "Open $((Get-Instances)[0].Name)" }
 Step 'play'      {
-    Invoke-Control 'Mods' 'RadioButton'
     Invoke-Control 'Play' -Wait 2000
     Save-Shot '07-setup-prompt'
     Invoke-Control 'Continue' -Wait 3000   # runs the one-time setup (no UAC prompt on CI runners), then starts downloading
@@ -164,28 +166,34 @@ Stop-App
 
 # ---- A returning player with a few instances
 Add-SampleLibrary
+Set-Setting @{ Servers = @(
+    @{ Name = 'Hypixel'; Host = 'mc.hypixel.net'; Port = 25565 }
+    @{ Name = 'CubeCraft'; Host = 'play.cubecraft.net'; Port = 25565 }
+    @{ Name = 'Friends SMP'; Host = 'smp.example.com'; Port = 25565 }) }
 # Stands in for a saved sign-in: the app only looks at whether the file exists until Play is pressed. Not a real login.
 Set-Content (Join-Path $env:LOCALAPPDATA 'TokenVault\Data\vault.bin') 'screenshot placeholder'
 Start-App
-Step 'home'       { Start-Sleep -Seconds 2; Save-Shot '15-home' }
+Step 'home'       { Start-Sleep -Seconds 8; Save-Shot '15-home' }
 Step 'open'       { Invoke-Control 'Open Create workshop'; Save-Shot '16-opened-from-home' }
 Step 'setup done' { if (-not (Test-Path "$gameRoot\Run")) { throw 'The game folders were not created.' } }
 Step 'back'       { Invoke-Control 'Home'; [void](Find-Control 'Open Create workshop') }
+Step 'account'    { Invoke-Control 'Settings'; Invoke-Control 'Account & safety' 'RadioButton'; Save-Shot '22-settings-signed-in' }
 Stop-App
 
 # ---- The same in the smallest window
 Set-Setting @{ WindowWidth = 860; WindowHeight = 600; WindowMaximized = $false }
 Start-App
-Step 'home-small' { Start-Sleep -Seconds 2; Save-Shot '17-home-small' }
+Step 'home-small' { Start-Sleep -Seconds 5; Save-Shot '17-home-small' }
+Step 'settings-small' { Invoke-Control 'Settings'; Save-Shot '23-settings-small' }
 Stop-App
 
 # ---- Light theme (chosen in Settings)
 Set-Setting @{ Theme = 'light'; WindowWidth = 0; WindowHeight = 0 }
 Start-App
-Step 'home-light'       { Start-Sleep -Seconds 2; Save-Shot '18-home-light' }
+Step 'home-light'       { Start-Sleep -Seconds 5; Save-Shot '18-home-light' }
 Step 'mods-light'       { Invoke-Control 'Open Survival with friends' -Wait 3000; Save-Shot '09-mods-light' }
 Step 'find-mods-light'  { Invoke-Control 'Find mods' 'RadioButton' -Wait 6000; Save-Shot '10-find-mods-light' }
-Step 'protection-light' { Invoke-Control 'Settings'; Save-Shot '11-protection-light' }
+Step 'settings-light'   { Invoke-Control 'Settings'; Save-Shot '11-settings-light' }
 Stop-App
 
 if ($failures.Count -gt 0) { Write-Host "Steps that didn't work:"; $failures | ForEach-Object { Write-Host "  $_" } }

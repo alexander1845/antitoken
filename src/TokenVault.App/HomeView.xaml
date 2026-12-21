@@ -13,28 +13,6 @@
       </Setter>
     </Style>
 
-    <Style x:Key="VaultTile" TargetType="Button">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Box" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="14,12" SnapsToDevicePixels="True">
-              <ContentPresenter VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Hover}"/>
-                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource LineStrong}"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
     <ContextMenu x:Key="CardMenu">
       <MenuItem Header="Play" Tag="play" Click="Menu_Click" FontWeight="SemiBold"/>
       <MenuItem Header="Edit instance…" Tag="edit" Click="Menu_Click"/>
@@ -143,7 +121,7 @@
         </StackPanel>
       </Grid>
 
-      <!-- What the vault is doing for you, in plain words. Each tile leads to the place behind it. -->
+      <!-- Only while something is still missing. -->
       <Border x:Name="SetupCard" Visibility="Collapsed" Background="{DynamicResource WarnTint}" BorderBrush="{DynamicResource Warn}" BorderThickness="1" CornerRadius="12" Padding="16,13" Margin="0,14,0,0">
         <DockPanel>
           <Button x:Name="SetupButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Finish setup" Padding="18,0" Margin="16,0,0,0" VerticalAlignment="Center" Click="Setup_Click"/>
@@ -154,41 +132,72 @@
           </StackPanel>
         </DockPanel>
       </Border>
-      <UniformGrid x:Name="VaultTiles" Columns="3" Margin="0,14,-12,0">
-        <Button x:Name="LoginTile" Style="{StaticResource VaultTile}" Margin="0,0,12,0" Click="Login_Click">
-          <DockPanel>
-            <Border x:Name="LoginBadge" Width="38" Height="38" CornerRadius="11" Margin="0,0,12,0" VerticalAlignment="Center"><Path x:Name="LoginIcon" Style="{StaticResource Outline}" Data="{StaticResource Lock}" Width="18" Height="18"/></Border>
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock x:Name="LoginTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
-              <TextBlock x:Name="LoginDetail" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
-            </StackPanel>
-          </DockPanel>
-        </Button>
-        <Button x:Name="BlockedTile" Style="{StaticResource VaultTile}" Margin="0,0,12,0" Click="Blocked_Click">
-          <DockPanel>
-            <Border x:Name="BlockedBadge" Width="38" Height="38" CornerRadius="11" Margin="0,0,12,0" VerticalAlignment="Center"><Path x:Name="BlockedIcon" Style="{StaticResource Outline}" Data="{StaticResource Shield}" Width="18" Height="18"/></Border>
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock x:Name="BlockedTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
-              <TextBlock x:Name="BlockedDetail" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
-            </StackPanel>
-          </DockPanel>
-        </Button>
-        <Button x:Name="ModsTile" Style="{StaticResource VaultTile}" Margin="0,0,12,0" Click="Mods_Click">
-          <DockPanel>
-            <Border x:Name="ModsBadge" Width="38" Height="38" CornerRadius="11" Margin="0,0,12,0" VerticalAlignment="Center"><Path x:Name="ModsIcon" Style="{StaticResource Outline}" Data="{StaticResource Cube}" Width="18" Height="18"/></Border>
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock x:Name="ModsTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
-              <TextBlock x:Name="ModsDetail" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
-            </StackPanel>
-          </DockPanel>
-        </Button>
-      </UniformGrid>
 
-      <TextBlock Text="Your instances" Style="{StaticResource Kicker}" FontSize="16" Margin="2,22,0,12"/>
-      <ItemsControl x:Name="Cards" Margin="0,0,-14,0" Focusable="False">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns, ElementName=Page}"/></ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
+      <!-- Who's on, right now. Only there once you've saved a server. -->
+      <StackPanel x:Name="ServersSection" Visibility="Collapsed" Margin="0,22,0,0">
+        <DockPanel Margin="2,0,2,12">
+          <Button x:Name="AllServers" DockPanel.Dock="Right" Style="{StaticResource Link}" FontSize="12.5" FontWeight="Normal" VerticalAlignment="Center" Click="Servers_Click"/>
+          <TextBlock Text="Your servers" Style="{StaticResource Kicker}" FontSize="16"/>
+          <TextBlock x:Name="ServerHint" Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Center" Margin="12,2,12,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <ItemsControl x:Name="ServerCards" Margin="0,0,-14,0" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><UniformGrid Columns="{Binding ServerColumns, ElementName=Page}"/></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="13" Padding="12" Margin="0,0,14,0" ToolTip="{Binding Message}">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Join" MinWidth="62" MinHeight="34" Padding="12,0" Margin="10,0,0,0" VerticalAlignment="Center" Tag="{Binding Entry}" Click="Join_Click"
+                          AutomationProperties.Name="{Binding Address, StringFormat='Join {0}'}"/>
+                  <Grid Width="42" Height="42" Margin="0,0,12,0">
+                    <Border CornerRadius="10" Background="{Binding Tile}">
+                      <TextBlock Text="{Binding Initial}" Foreground="White" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <Image Source="{Binding Icon}" Width="42" Height="42" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality">
+                      <Image.Clip><RectangleGeometry Rect="0,0,42,42" RadiusX="10" RadiusY="10"/></Image.Clip>
+                    </Image>
+                  </Grid>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ShortTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <DockPanel Margin="0,3,0,0">
+                      <Ellipse x:Name="Dot" Fill="{DynamicResource Tertiary}" Width="7" Height="7" Margin="0,1,7,0"/>
+                      <TextBlock Text="{Binding Players}" Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Online}" Value="True"><Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Good}"/></DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <DockPanel Margin="2,22,2,12">
+        <Button x:Name="FriendButton" DockPanel.Dock="Right" Style="{StaticResource Link}" Content="Have a friend's code?" FontSize="12.5" FontWeight="Normal" VerticalAlignment="Center" Click="Friend_Click"/>
+        <Grid x:Name="FilterBox" DockPanel.Dock="Right" Width="210" Margin="16,-6,18,-6" Visibility="Collapsed">
+          <TextBox x:Name="Filter" MinHeight="34" Padding="37,0,10,0" TextChanged="Filter_TextChanged" AutomationProperties.Name="Find an instance"/>
+          <Path Style="{StaticResource SearchIcon}" Data="{StaticResource Search}"/>
+          <TextBlock x:Name="FilterHint" Text="Find an instance" Style="{StaticResource Placeholder}"/>
+        </Grid>
+        <TextBlock Text="Your instances" Style="{StaticResource Kicker}" FontSize="16"/>
+      </DockPanel>
+      <TextBlock x:Name="FilterEmpty" Text="No instance matches that." Style="{StaticResource Muted}" Margin="2,6,0,0" Visibility="Collapsed"/>
+      <ItemsControl x:Name="Groups" Margin="0,0,-14,0" Focusable="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <StackPanel>
+              <TextBlock Text="{Binding Heading}" Style="{StaticResource Caption}" FontSize="12.5" FontWeight="SemiBold" Margin="2,2,0,9" Visibility="{Binding ShowHeading}"/>
+              <ItemsControl ItemsSource="{Binding Cards}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns, ElementName=Page}"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
       </ItemsControl>
     </StackPanel>
   </ScrollViewer>

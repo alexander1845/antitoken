@@ -11,22 +11,37 @@
   </WindowChrome.WindowChrome>
   <Grid x:Name="Root">
     <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="244"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
     <Border x:Name="NavBack" Grid.RowSpan="2" Background="{DynamicResource Nav}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0"/>
-    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20,4,0,0" IsHitTestVisible="False">
-      <Image Source="Assets/TokenVault.png" Width="27" Height="27" RenderOptions.BitmapScalingMode="HighQuality"/>
-      <TextBlock Text="Token Vault" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
-    </StackPanel>
+    <Image Source="Assets/TokenVault.png" Width="29" Height="29" Margin="0,4,0,0" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+    <TextBlock Grid.Column="1" Text="Token Vault" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" Margin="26,3,0,0"
+               HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-      <Button x:Name="SettingsButton" Style="{StaticResource Ghost}" Padding="11,0" Margin="0,7,12,0" MinHeight="34"
-              Foreground="{DynamicResource Secondary}" WindowChrome.IsHitTestVisibleInChrome="True"
-              ToolTip="Protection and settings (Ctrl+,)" AutomationProperties.Name="Settings" Click="Drawer_Open">
-        <StackPanel Orientation="Horizontal">
-          <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" Margin="0,0,8,0"/>
-          <TextBlock Text="Settings" VerticalAlignment="Center"/>
-        </StackPanel>
-      </Button>
+      <StackPanel x:Name="TitleActions" Orientation="Horizontal" Margin="0,8,10,0" WindowChrome.IsHitTestVisibleInChrome="True">
+        <!-- What the vault is doing right now. A click goes to whatever is behind it. -->
+        <Button x:Name="VaultChip" Style="{StaticResource Ghost}" Padding="11,0" MinHeight="34" Click="Vault_Click" AutomationProperties.Name="Vault status">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="VaultIcon" Style="{StaticResource Icon}" FontSize="15" Margin="0,0,8,0"/>
+            <TextBlock x:Name="VaultText" FontSize="13" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="AccountButton" Style="{StaticResource Ghost}" Padding="8,0" MinHeight="34" Margin="2,0,0,0" Click="Account_Click" AutomationProperties.Name="Account">
+          <Button.ContextMenu>
+            <ContextMenu>
+              <MenuItem x:Name="SignInItem" Header="Sign in now" Click="SignIn_Click"/>
+              <MenuItem Header="Account settings" Click="AccountSettings_Click"/>
+              <MenuItem x:Name="SignOutItem" Header="Sign out…" Click="SignOut_Click"/>
+            </ContextMenu>
+          </Button.ContextMenu>
+          <StackPanel Orientation="Horizontal">
+            <Border x:Name="AccountTile" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource Selected}" VerticalAlignment="Center">
+              <TextBlock x:Name="AccountInitial" Style="{StaticResource Icon}" FontSize="12" FontWeight="SemiBold"/>
+            </Border>
+            <TextBlock x:Name="AccountName" FontSize="13" MaxWidth="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,0,0"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
       <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Minimize" WindowChrome.IsHitTestVisibleInChrome="True"
               AutomationProperties.Name="Minimize" Click="Minimize_Click"/>
       <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="Maximize" WindowChrome.IsHitTestVisibleInChrome="True"
@@ -35,76 +50,27 @@
               AutomationProperties.Name="Close" Click="Close_Click"/>
     </StackPanel>
 
-
-    <DockPanel x:Name="Sidebar" Grid.Row="1" Margin="0,0,1,0">
-      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,16">
-        <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border x:Name="AccountTile" Width="38" Height="38" CornerRadius="19" Background="{DynamicResource Selected}" VerticalAlignment="Center">
-            <TextBlock x:Name="AccountInitial" Style="{StaticResource Icon}" FontWeight="SemiBold"/>
-          </Border>
-          <StackPanel Grid.Column="1" Margin="12,0,0,0">
-            <TextBlock x:Name="AccountName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-              <Button x:Name="SignInButton" Content="Sign in" Style="{StaticResource Link}" FontSize="12.5" Click="SignIn_Click"/>
-              <Button x:Name="SignOutButton" Content="Sign out" Style="{StaticResource Link}" FontSize="12.5" Foreground="{DynamicResource Secondary}" Click="SignOut_Click"/>
-            </StackPanel>
-          </StackPanel>
-        </Grid>
-      </Border>
-
-      <Button x:Name="VaultChip" DockPanel.Dock="Bottom" Style="{StaticResource Ghost}" Margin="10,4,10,10" Padding="10,12"
-              HorizontalContentAlignment="Stretch" Click="Vault_Click" AutomationProperties.Name="Vault status">
-        <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Border Width="38" Height="38" CornerRadius="11" Background="{DynamicResource Bg}">
-            <TextBlock x:Name="VaultIcon" Style="{StaticResource Icon}" FontSize="19"/>
-          </Border>
-          <StackPanel Grid.Column="1" Margin="12,0,3,0" VerticalAlignment="Center">
-            <TextBlock x:Name="VaultText" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock x:Name="VaultHint" Style="{StaticResource Caption}" FontWeight="Normal" Margin="0,2,0,0"/>
-          </StackPanel>
-          <TextBlock Grid.Column="2" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="11" Foreground="{DynamicResource Tertiary}"/>
-        </Grid>
+    <!-- Everywhere you can go, as icons. Names are in the tooltips and on the home page. -->
+    <DockPanel x:Name="Sidebar" Grid.Row="1" Margin="0,2,1,0">
+      <Button x:Name="HomeButton" DockPanel.Dock="Top" Style="{StaticResource RailButton}" Click="Home_Click" ToolTip="Home (Ctrl+H)" AutomationProperties.Name="Home">
+        <Path Style="{StaticResource Outline}" Data="{StaticResource House}" Width="20" Height="20"/>
       </Button>
-
-      <Button x:Name="HomeButton" DockPanel.Dock="Top" Style="{StaticResource NavItem}" Margin="12,14,12,0" Click="Home_Click" ToolTip="All your instances (Ctrl+H)" AutomationProperties.Name="Home">
-        <StackPanel Orientation="Horizontal">
-          <Path Style="{StaticResource Outline}" Data="{StaticResource House}" Width="17" Height="17" Margin="0,0,12,0"/>
-          <TextBlock Text="Home"/>
-        </StackPanel>
+      <Rectangle DockPanel.Dock="Top" Style="{StaticResource Rule}" Margin="20,8"/>
+      <Button x:Name="SettingsButton" DockPanel.Dock="Bottom" Style="{StaticResource RailButton}" Margin="0,8,0,16" Click="Settings_Click" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings">
+        <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" FontSize="19"/>
       </Button>
-      <StackPanel DockPanel.Dock="Top" Margin="16,18,16,13">
-        <TextBlock Text="Instances" Style="{StaticResource Kicker}" FontSize="16" Margin="5,0,0,12"/>
-        <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Button x:Name="NewInstanceButton" Click="NewInstance_Click" ToolTip="New instance (Ctrl+N)" AutomationProperties.Name="New instance">
-            <StackPanel Orientation="Horizontal">
-              <Path Style="{StaticResource Outline}" Data="{StaticResource Plus}" Width="13" Height="13" Margin="0,0,9,0"/>
-              <TextBlock Text="New instance"/>
-            </StackPanel>
-          </Button>
-          <Button x:Name="ImportButton" Grid.Column="1" Width="40" Padding="0" Margin="7,0,0,0" Click="Import_Click"
-                  ToolTip="Import a modpack (Ctrl+I)" AutomationProperties.Name="Import a modpack">
-            <Path Style="{StaticResource Outline}" Data="{StaticResource Folder}" Width="17" Height="17"/>
-          </Button>
-        </Grid>
-        <Button x:Name="FriendCodeButton" Style="{StaticResource Link}" FontSize="12.5" Margin="5,11,0,0" Click="FriendCode_Click" Content="Have a friend's code?"
-                ToolTip="Get a friend's mods with the code they sent you"/>
-        <!-- Shown once the library is long enough to need it. -->
-        <Grid x:Name="LibrarySearch" Margin="0,10,0,0" Visibility="Collapsed">
-          <TextBox x:Name="LibraryFilter" Padding="33,0,28,0" MinHeight="34" TextChanged="LibraryFilter_TextChanged"
-                   AutomationProperties.Name="Filter instances" ToolTip="Filter instances by name, version or loader"/>
-          <Path Style="{StaticResource SearchIcon}" Width="14" Height="14" Margin="12,0,0,0"/>
-          <TextBlock x:Name="LibraryFilterHint" Text="Filter instances" Style="{StaticResource Placeholder}" Margin="34,0,10,0"/>
-          <Button x:Name="ClearLibraryFilter" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="10" Width="28" Height="28"
-                  HorizontalAlignment="Right" Margin="0,0,3,0" Click="ClearLibraryFilter_Click" AutomationProperties.Name="Clear instance filter" Visibility="Collapsed"/>
-        </Grid>
-      </StackPanel>
-      <TextBlock x:Name="LibraryEmpty" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="22,4,22,0" Visibility="Collapsed"
-                 Text="No instances match."/>
-      <ListBox x:Name="Library" SelectionChanged="Library_SelectionChanged" Padding="10,1,10,4" ItemContainerStyle="{StaticResource InstanceRow}" AutomationProperties.Name="Instances"
-               MouseDoubleClick="Library_DoubleClick" MouseLeftButtonUp="Library_MouseUp" PreviewKeyDown="Library_KeyDown" ContextMenuOpening="Library_ContextMenuOpening">
+      <Button x:Name="AddButton" DockPanel.Dock="Bottom" Style="{StaticResource RailButton}" Margin="0,4,0,0" Click="Add_Click" ToolTip="Add an instance" AutomationProperties.Name="Add an instance">
+        <Button.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="New instance…" InputGestureText="Ctrl+N" Click="NewInstance_Click"/>
+            <MenuItem Header="Import a modpack…" InputGestureText="Ctrl+I" Click="Import_Click"/>
+            <MenuItem Header="Use a friend's code…" Click="FriendCode_Click"/>
+          </ContextMenu>
+        </Button.ContextMenu>
+        <Path Style="{StaticResource Outline}" Data="{StaticResource Plus}" Width="16" Height="16"/>
+      </Button>
+      <ListBox x:Name="Library" SelectionChanged="Library_SelectionChanged" ItemContainerStyle="{StaticResource RailItem}" AutomationProperties.Name="Instances"
+               MouseLeftButtonUp="Library_MouseUp" PreviewKeyDown="Library_KeyDown" ContextMenuOpening="Library_ContextMenuOpening">
         <ListBox.ContextMenu>
           <ContextMenu>
             <MenuItem Header="Play" Click="PlaySelected_Click" FontWeight="SemiBold"/>
@@ -118,19 +84,16 @@
         </ListBox.ContextMenu>
         <ListBox.ItemTemplate>
           <DataTemplate>
-            <StackPanel>
-              <TextBlock Text="{Binding GroupHeading}" Visibility="{Binding ShowGroupHeading}" Style="{StaticResource Caption}" Margin="0,0,0,7" FontWeight="SemiBold"/>
-              <Grid ToolTip="{Binding Name}">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Border Style="{StaticResource Tile}" RenderOptions.BitmapScalingMode="HighQuality">
-                  <Border.Background><ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/></Border.Background>
-                </Border>
-                <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                </StackPanel>
-              </Grid>
-            </StackPanel>
+            <Border Width="42" Height="42" CornerRadius="11" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="{Binding Name}">
+              <Border.ToolTip>
+                <ToolTip><StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}"/></StackPanel></ToolTip>
+              </Border.ToolTip>
+              <Border.Background><ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/></Border.Background>
+              <!-- Landscapes can look alike this small, so the first letter helps tell them apart. -->
+              <Border Background="#66071923" CornerRadius="11" Visibility="{Binding ShowInitial}">
+                <TextBlock Text="{Binding Initial}" Foreground="White" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </Border>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
@@ -290,6 +253,220 @@
       </Grid>
 
       <local:HomeView x:Name="Home" Grid.Row="1" Grid.RowSpan="3"/>
+      <!-- Every change here saves by itself. -->
+      <DockPanel x:Name="SettingsPage" Grid.Row="1" Grid.RowSpan="3" MaxWidth="880" Visibility="Collapsed">
+        <DockPanel.Resources><BooleanToVisibilityConverter x:Key="ShowWhenChecked"/></DockPanel.Resources>
+        <TextBlock DockPanel.Dock="Top" Text="Settings" Style="{StaticResource Display}" Margin="2,2,0,4"/>
+        <Grid DockPanel.Dock="Top">
+          <Rectangle Style="{StaticResource Rule}" VerticalAlignment="Bottom"/>
+          <StackPanel Orientation="Horizontal">
+          <RadioButton x:Name="GeneralTab" Style="{StaticResource Tab}" GroupName="Preferences" AutomationProperties.Name="General" IsChecked="True">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource Icon}" FontSize="15" Margin="0,0,8,0"/><TextBlock Text="General"/></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="ProtectionTab" Style="{StaticResource Tab}" GroupName="Preferences" AutomationProperties.Name="Account &amp; safety">
+            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Outline}" Data="{StaticResource Shield}" Width="16" Height="16" Margin="0,0,8,0"/><TextBlock Text="Account &amp; safety"/></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="ActivityTab" Style="{StaticResource Tab}" GroupName="Preferences" AutomationProperties.Name="Activity">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" Style="{StaticResource Icon}" FontSize="15" Margin="0,0,8,0"/><TextBlock Text="Activity"/></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="AdvancedTab" Style="{StaticResource Tab}" GroupName="Preferences" AutomationProperties.Name="Advanced">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE756;" Style="{StaticResource Icon}" FontSize="15" Margin="0,0,8,0"/><TextBlock Text="Advanced"/></StackPanel>
+          </RadioButton>
+          </StackPanel>
+        </Grid>
+        <Grid>
+        <ScrollViewer x:Name="GeneralScroll" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsChecked, ElementName=GeneralTab, Converter={StaticResource ShowWhenChecked}}">
+          <StackPanel Margin="0,18,8,20">
+            <TextBlock Text="Look" Style="{StaticResource Kicker}" Margin="2,0,0,9"/>
+            <UniformGrid Columns="3" Margin="0,0,-12,0">
+              <RadioButton x:Name="ThemeDark" Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="dark" Checked="Theme_Checked" AutomationProperties.Name="Dark" ToolTip="Dark">
+                    <Grid><Border Background="#0F1316" CornerRadius="8"/>
+                      <Border Background="#15191D" CornerRadius="8,0,0,8" Width="18" HorizontalAlignment="Left"/>
+                      <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
+                        <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid>
+              </RadioButton>
+              <RadioButton x:Name="ThemeLight" Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="light" Checked="Theme_Checked" AutomationProperties.Name="Light" ToolTip="Light">
+                    <Grid><Border Background="#F5F7F8" CornerRadius="8"/>
+                      <Border Background="#FFFFFF" CornerRadius="8,0,0,8" Width="18" HorizontalAlignment="Left"/>
+                      <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
+                        <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid>
+              </RadioButton>
+              <RadioButton x:Name="ThemeSystem" Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="system" Checked="Theme_Checked" AutomationProperties.Name="Match Windows" ToolTip="Match Windows">
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><Grid ClipToBounds="True"><Border Background="#0F1316" CornerRadius="8"/>
+                      <Border Background="#15191D" CornerRadius="8,0,0,8" Width="18" HorizontalAlignment="Left"/>
+                      <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
+                        <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#1C2125" BorderBrush="#30373D" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid><Grid Grid.Column="1" ClipToBounds="True"><Border Background="#F5F7F8" CornerRadius="8"/>
+                      <Border Background="#FFFFFF" CornerRadius="8,0,0,8" Width="18" HorizontalAlignment="Left"/>
+                      <StackPanel Margin="28,12,12,0"><Border Background="#2F8F6B" CornerRadius="4" Height="24"/>
+                        <UniformGrid Columns="2" Margin="0,6,-6,0"><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/><Border Background="#FFFFFF" BorderBrush="#D5DBE0" BorderThickness="1" CornerRadius="4" Height="20" Margin="0,0,6,0"/></UniformGrid></StackPanel></Grid></Grid>
+              </RadioButton>
+            </UniformGrid>
+            <TextBlock Text="Memory for Minecraft" Style="{StaticResource Kicker}" Margin="2,24,0,9"/>
+            <Border Style="{StaticResource Card}" Padding="18,16,11,9">
+              <StackPanel>
+                <ItemsControl x:Name="MemoryPresets" Focusable="False">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button x:Name="Preset" Content="{Binding Label}" Tag="{Binding Megabytes}" MinWidth="66" MinHeight="38" Padding="14,0" Margin="0,0,7,7" Click="MemoryPreset_Click"/>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Current}" Value="True">
+                          <Setter TargetName="Preset" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                          <Setter TargetName="Preset" Property="Background" Value="{DynamicResource AccentTint}"/>
+                          <Setter TargetName="Preset" Property="Foreground" Value="{DynamicResource Accent}"/>
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="MemoryHint" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,3,7,5"/>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="Updates" Style="{StaticResource Kicker}" Margin="2,24,0,9"/>
+            <Border Style="{StaticResource Card}" Padding="18,2">
+              <StackPanel>
+                <HeaderedContentControl x:Name="UpdatesRow" Style="{StaticResource SettingRow}" Header="Update automatically" Tag="New versions are ready the next time you open Token Vault.">
+                  <CheckBox x:Name="UpdatesBox" Style="{StaticResource Switch}" Click="Updates_Click" AutomationProperties.Name="Update automatically"/>
+                </HeaderedContentControl>
+                <Rectangle Style="{StaticResource Rule}"/>
+                <HeaderedContentControl x:Name="VersionRow" Style="{StaticResource SettingRow}" Header="Version">
+                  <Button x:Name="CheckUpdatesButton" Content="Check now" Click="CheckUpdatesNow_Click" AutomationProperties.Name="Check for updates"/>
+                </HeaderedContentControl>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="ProtectionScroll" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsChecked, ElementName=ProtectionTab, Converter={StaticResource ShowWhenChecked}}">
+          <StackPanel Margin="0,18,8,20">
+            <TextBlock Text="Microsoft account" Style="{StaticResource Kicker}" Margin="2,0,0,9"/>
+            <Border Style="{StaticResource Card}" Padding="18,2">
+              <StackPanel>
+                <DockPanel Margin="0,14">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="AccountSignIn" Style="{StaticResource Primary}" Content="Sign in" Padding="20,0" Click="SignIn_Click" AutomationProperties.Name="Sign in with Microsoft"/>
+                    <Button x:Name="ForgetButton" Content="Sign out" Margin="8,0,0,0" Click="SignOut_Click"/>
+                  </StackPanel>
+                  <Border x:Name="AccountTileLarge" Width="44" Height="44" CornerRadius="22" Margin="0,0,14,0"><TextBlock x:Name="AccountInitialLarge" Style="{StaticResource Icon}" FontSize="18" FontWeight="SemiBold"/></Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="AccountTitle" Style="{StaticResource Title}" FontSize="16" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="AccountDetail" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <Rectangle Style="{StaticResource Rule}"/>
+                <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Stay signed in" Tag="Turn this off on a shared PC.">
+                  <CheckBox x:Name="RememberSwitch" Style="{StaticResource Switch}" Click="Remember_Click" AutomationProperties.Name="Stay signed in"/>
+                </HeaderedContentControl>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="While you play" Style="{StaticResource Kicker}" Margin="2,24,0,9"/>
+            <Border Style="{StaticResource Card}" Padding="18,2">
+              <StackPanel>
+                <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Ask me before joining a server" Tag="Stops a mod from joining servers as you.">
+                  <CheckBox x:Name="ConfirmJoinsSwitch" Style="{StaticResource Switch}" Click="ConfirmJoins_Click" AutomationProperties.Name="Ask me before joining a server"/>
+                </HeaderedContentControl>
+                <Rectangle Style="{StaticResource Rule}"/>
+                <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Copy and paste in Minecraft" Tag="Mods can then read anything you copy, including passwords.">
+                  <CheckBox x:Name="ClipboardSwitch" Style="{StaticResource Switch}" Click="Clipboard_Click" AutomationProperties.Name="Copy and paste in Minecraft"/>
+                </HeaderedContentControl>
+              </StackPanel>
+            </Border>
+            <Border x:Name="SetupRow" Style="{StaticResource Card}" Padding="18,2" Margin="0,12,0,0">
+              <HeaderedContentControl x:Name="NetworkRow" Style="{StaticResource SettingRow}" Header="Finish setup">
+                <Button x:Name="NetworkButton" Style="{StaticResource Primary}" Content="Finish setup" Click="Network_Click"/>
+              </HeaderedContentControl>
+            </Border>
+            <TextBlock Style="{StaticResource Caption}" FontSize="12.5" Margin="2,14,2,0" Text="Mods never get your login, but while you're on a server they can still chat, trade or move as you. Only play with mods you trust."/>
+            <Button Style="{StaticResource Link}" Content="How it works" FontSize="12.5" FontWeight="Normal" Margin="2,6,0,0" Click="HowItWorks_Click"/>
+          </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="ActivityScroll" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsChecked, ElementName=ActivityTab, Converter={StaticResource ShowWhenChecked}}">
+          <StackPanel Margin="0,18,8,20">
+            <DockPanel Margin="2,0,2,9">
+              <Button x:Name="ClearActivityButton" DockPanel.Dock="Right" Content="Clear" Style="{StaticResource Link}" FontWeight="Normal" Click="ClearActivity_Click"/>
+              <TextBlock x:Name="ActivitySummary" Style="{StaticResource Kicker}"/>
+            </DockPanel>
+            <Border Style="{StaticResource Card}" Padding="18,8">
+              <StackPanel>
+                <ItemsControl x:Name="ActivityList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="14" Foreground="{Binding Brush}" VerticalAlignment="Top" Margin="0,2,12,0"/>
+                        <StackPanel Grid.Column="1">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                          <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" FontSize="12.5"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{Binding Time}" Style="{StaticResource Caption}" VerticalAlignment="Top" Margin="12,2,0,0"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="ActivityEmpty" Style="{StaticResource Muted}" Margin="0,10" Text="Servers you join and anything that gets blocked show up here."/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="AdvancedScroll" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsChecked, ElementName=AdvancedTab, Converter={StaticResource ShowWhenChecked}}">
+          <StackPanel Margin="0,18,8,20">
+            <TextBlock Text="Minecraft" Style="{StaticResource Kicker}" Margin="2,0,0,9"/>
+            <Border Style="{StaticResource Card}" Padding="18,2">
+              <StackPanel>
+                <StackPanel Margin="0,13">
+                  <TextBlock Text="Java" FontWeight="SemiBold"/>
+                  <TextBlock Text="Leave this empty and the right version is installed for you." Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,8"/>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseJava_Click"/>
+                    <TextBox x:Name="JavaBox" LostKeyboardFocus="SettingText_Done" KeyDown="SettingText_KeyDown" AutomationProperties.Name="Java path"/>
+                  </DockPanel>
+                </StackPanel>
+                <Rectangle Style="{StaticResource Rule}"/>
+                <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Signed chat" Tag="Many servers need it. A bad mod could send chat as you for up to two days.">
+                  <CheckBox x:Name="ChatSigningSwitch" Style="{StaticResource Switch}" Click="ChatSigning_Click" AutomationProperties.Name="Signed chat"/>
+                </HeaderedContentControl>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="Sign-in" Style="{StaticResource Kicker}" Margin="2,24,0,9"/>
+            <Border Style="{StaticResource Card}" Padding="18,2">
+              <StackPanel>
+                <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Sign in with a code" Tag="Use this if the Microsoft page won't open in your browser.">
+                  <CheckBox x:Name="DeviceCodeBox" Style="{StaticResource Switch}" Click="DeviceCode_Click" AutomationProperties.Name="Sign in with a code"/>
+                </HeaderedContentControl>
+                <Rectangle Style="{StaticResource Rule}"/>
+                <StackPanel Margin="0,13">
+                  <TextBlock Text="Microsoft app ID" FontWeight="SemiBold"/>
+                  <TextBlock Text="For developers. Everyone else can leave it empty." Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,8"/>
+                  <TextBox x:Name="ClientIdBox" LostKeyboardFocus="SettingText_Done" KeyDown="SettingText_KeyDown" FontFamily="Cascadia Mono, Consolas" FontSize="12" AutomationProperties.Name="Microsoft app ID"/>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <Border x:Name="StatisticsSetting" Style="{StaticResource Card}" Padding="18,2" Margin="0,24,0,0">
+              <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Share anonymous stats" Tag="Which versions you use and whether they start. Never your account, servers or mods.">
+                <CheckBox x:Name="StatisticsBox" Style="{StaticResource Switch}" Click="Statistics_Click" AutomationProperties.Name="Share anonymous stats"/>
+              </HeaderedContentControl>
+            </Border>
+            <DockPanel Margin="2,20,0,7">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Style="{StaticResource Ghost}" Content="Game files" MinHeight="30" Padding="10,0" Click="OpenInstall_Click" ToolTip="Open the folder with your instances and worlds"/>
+                <Button Style="{StaticResource Ghost}" Content="App data" MinHeight="30" Padding="10,0" Click="OpenData_Click" ToolTip="Open the folder with Token Vault's settings"/>
+                <Button Style="{StaticResource Ghost}" Content="Copy log" MinHeight="30" Padding="10,0" Click="CopyLog_Click"/>
+                <Button Style="{StaticResource Ghost}" Content="Clear" MinHeight="30" Padding="10,0" Click="ClearLog_Click" AutomationProperties.Name="Clear log"/>
+              </StackPanel>
+              <TextBlock Text="Log" Style="{StaticResource Kicker}" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Border Style="{StaticResource Card}" Height="260">
+              <Grid>
+                <TextBox x:Name="ActivityLog" IsReadOnly="True" TextWrapping="Wrap" VerticalContentAlignment="Top" Padding="12,10"
+                         VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Background="Transparent" BorderThickness="0"
+                         AutomationProperties.Name="Launcher log"/>
+                <TextBlock x:Name="LogPlaceholder" Text="Nothing here yet" Style="{StaticResource Muted}" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        </Grid>
+      </DockPanel>
+
 
       <Grid x:Name="TabStrip" Grid.Row="2" Margin="0,6,0,0">
         <Rectangle Style="{StaticResource Rule}" VerticalAlignment="Bottom"/>
@@ -511,278 +688,6 @@
         </StackPanel>
       </StackPanel>
     </Border>
-
-    <!-- Protection switches save immediately. Launcher edits are staged until Save. -->
-    <Grid x:Name="Drawer" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
-      <Grid.Resources>
-        <BooleanToVisibilityConverter x:Key="ShowWhenChecked"/>
-      </Grid.Resources>
-      <Border Background="{DynamicResource Scrim}" MouseDown="Drawer_Scrim"/>
-      <Border x:Name="DrawerPanel" Width="496" HorizontalAlignment="Right" Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1,1,0,0" CornerRadius="16,0,0,0">
-        <Border.RenderTransform><TranslateTransform x:Name="DrawerSlide"/></Border.RenderTransform>
-        <DockPanel>
-          <Grid DockPanel.Dock="Top" Margin="24,20,18,16">
-            <TextBlock Text="Settings" Style="{StaticResource Display}" FontSize="25"/>
-            <Button x:Name="CloseSettings" Content="&#xE711;" Style="{StaticResource IconButton}" HorizontalAlignment="Right" FontSize="12" ToolTip="Close (Esc)"
-                    AutomationProperties.Name="Close settings" Click="Drawer_Close"/>
-          </Grid>
-          <Border DockPanel.Dock="Top" Background="{DynamicResource Selected}" CornerRadius="10" Padding="4" Margin="24,0,24,16">
-            <UniformGrid Columns="4">
-              <RadioButton x:Name="ProtectionTab" Style="{StaticResource Segment}" Content="Protection" GroupName="Preferences" IsChecked="True"/>
-              <RadioButton x:Name="ActivityTab" Style="{StaticResource Segment}" Content="Activity" GroupName="Preferences"/>
-              <RadioButton x:Name="LauncherTab" Style="{StaticResource Segment}" Content="Launcher" GroupName="Preferences"/>
-              <RadioButton x:Name="LogTab" Style="{StaticResource Segment}" Content="Log" GroupName="Preferences" AutomationProperties.Name="Launcher log" ToolTip="Launcher log (Ctrl+L)"/>
-            </UniformGrid>
-          </Border>
-          <TextBlock x:Name="DrawerStatus" DockPanel.Dock="Bottom" Style="{StaticResource Body}" Visibility="Collapsed" Margin="24,10,24,16"
-                     AutomationProperties.LiveSetting="Polite"/>
-          <Grid>
-            <ScrollViewer x:Name="ProtectionScroll" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsChecked, ElementName=ProtectionTab, Converter={StaticResource ShowWhenChecked}}">
-              <StackPanel Margin="24,4,24,24">
-                <DockPanel Margin="0,0,0,18">
-                  <Border Width="46" Height="46" CornerRadius="12" Background="{DynamicResource Surface}" Margin="0,0,13,0">
-                    <Path Style="{StaticResource Outline}" Data="{StaticResource Shield}" Width="23" Height="23" x:Name="SecurityShield"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="SecurityTitle" Style="{StaticResource Title}"/>
-                    <TextBlock x:Name="SecuritySummary" Style="{StaticResource Muted}" FontSize="12.5" Margin="0,3,0,0"/>
-                  </StackPanel>
-                </DockPanel>
-                <Border Style="{StaticResource Card}" Padding="16,4">
-                  <StackPanel>
-                    <Grid Margin="0,10">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <StackPanel Margin="0,0,16,0">
-                        <TextBlock Text="Ask before joining a server" FontWeight="SemiBold"/>
-                        <TextBlock Text="Confirm each server sign-in in a separate window." Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0"/>
-                      </StackPanel>
-                      <CheckBox x:Name="ConfirmJoinsSwitch" Grid.Column="1" Style="{StaticResource Switch}" Click="ConfirmJoins_Click" AutomationProperties.Name="Ask before joining a server"/>
-                    </Grid>
-                    <Rectangle Style="{StaticResource Rule}"/>
-                    <Grid Margin="0,10">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <StackPanel Margin="0,0,16,0">
-                        <TextBlock Text="Allow clipboard access" FontWeight="SemiBold"/>
-                        <TextBlock Text="Lets you paste in chat. Mods can read anything you copy." Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0"/>
-                      </StackPanel>
-                      <CheckBox x:Name="ClipboardSwitch" Grid.Column="1" Style="{StaticResource Switch}" Click="Clipboard_Click" AutomationProperties.Name="Let the game use the clipboard"/>
-                    </Grid>
-                    <Rectangle Style="{StaticResource Rule}"/>
-                    <Grid Margin="0,10">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <StackPanel Margin="0,0,16,0">
-                        <TextBlock Text="Signed chat (1.19 and newer)" FontWeight="SemiBold"/>
-                        <TextBlock Text="Some servers require this. Mods can copy the key and sign chat as you for about two days." Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0"/>
-                      </StackPanel>
-                      <CheckBox x:Name="ChatSigningSwitch" Grid.Column="1" Style="{StaticResource Switch}" Click="ChatSigning_Click" AutomationProperties.Name="Signed chat"/>
-                    </Grid>
-                    <Rectangle Style="{StaticResource Rule}"/>
-                    <Grid Margin="0,10">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <StackPanel Margin="0,0,16,0">
-                        <TextBlock Text="Stay signed in on this PC" FontWeight="SemiBold"/>
-                        <TextBlock Text="Encrypts your sign-in for this Windows account." Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0"/>
-                      </StackPanel>
-                      <CheckBox x:Name="RememberSwitch" Grid.Column="1" Style="{StaticResource Switch}" Click="Remember_Click" AutomationProperties.Name="Stay signed in"/>
-                    </Grid>
-                    <Rectangle Style="{StaticResource Rule}"/>
-                    <Grid Margin="0,10">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <StackPanel Margin="0,0,16,0">
-                        <TextBlock Text="Sandbox setup" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="NetworkDetail" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0"/>
-                      </StackPanel>
-                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock x:Name="NetworkOk" Foreground="{DynamicResource Good}" VerticalAlignment="Center" Visibility="Collapsed"><Run Text="&#xE73E;" FontFamily="{StaticResource IconFont}"/><Run Text="  Done"/></TextBlock>
-                        <Button x:Name="NetworkButton" Content="Set up" Click="Network_Click"/>
-                      </StackPanel>
-                    </Grid>
-                    <Rectangle Style="{StaticResource Rule}"/>
-                    <Grid Margin="0,10">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <StackPanel Margin="0,0,16,0">
-                        <TextBlock Text="Saved sign-in" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="SavedDetail" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0"/>
-                      </StackPanel>
-                      <Button x:Name="ForgetButton" Grid.Column="1" Content="Sign out" VerticalAlignment="Center" Click="SignOut_Click"/>
-                    </Grid>
-                  </StackPanel>
-                </Border>
-                <TextBlock Text="Protection limits" Style="{StaticResource Kicker}" Margin="0,26,0,4"/>
-                <ItemsControl x:Name="LimitsList">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <StackPanel Margin="0,8">
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" FontSize="12.5"/>
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </ScrollViewer>
-            <ScrollViewer x:Name="ActivityScroll" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsChecked, ElementName=ActivityTab, Converter={StaticResource ShowWhenChecked}}">
-              <StackPanel Margin="24,0,24,24">
-                <Grid Margin="0,8,0,10">
-                  <TextBlock Text="Recent activity" Style="{StaticResource Kicker}"/>
-                  <Button x:Name="ClearActivityButton" Content="Clear" Style="{StaticResource Link}" HorizontalAlignment="Right" FontWeight="Normal" Click="ClearActivity_Click"/>
-                </Grid>
-                <ItemsControl x:Name="ActivityList">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Grid Margin="0,8">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="14" Foreground="{Binding Brush}" VerticalAlignment="Top" Margin="0,2,12,0"/>
-                        <StackPanel Grid.Column="1">
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                          <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" FontSize="12.5"/>
-                        </StackPanel>
-                        <TextBlock Grid.Column="2" Text="{Binding Time}" Style="{StaticResource Caption}" VerticalAlignment="Top" Margin="12,2,0,0"/>
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock x:Name="ActivityEmpty" Style="{StaticResource Muted}" Margin="0,6,0,0"
-                           Text="Server joins and blocked requests will appear here."/>
-              </StackPanel>
-            </ScrollViewer>
-            <DockPanel Visibility="{Binding IsChecked, ElementName=LauncherTab, Converter={StaticResource ShowWhenChecked}}">
-              <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,12,24,16">
-                <Button Content="Revert" Click="SettingsRevert_Click"/>
-                <Button Content="Save changes" Style="{StaticResource Primary}" Padding="20,0" Margin="8,0,0,0" Click="SettingsSave_Click"/>
-              </StackPanel>
-              <ScrollViewer x:Name="LauncherScroll" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="24,0,24,8">
-                  <TextBlock Text="Appearance" Style="{StaticResource Kicker}" Margin="1,4,1,9"/>
-                  <!-- Applies and saves at once, like the protection switches. -->
-                  <Border Background="{DynamicResource Selected}" CornerRadius="10" Padding="4">
-                    <UniformGrid Columns="3">
-                      <RadioButton x:Name="ThemeDark" Style="{StaticResource Segment}" Content="Dark" GroupName="Theme" Checked="Theme_Checked" Tag="dark"/>
-                      <RadioButton x:Name="ThemeLight" Style="{StaticResource Segment}" Content="Light" GroupName="Theme" Checked="Theme_Checked" Tag="light"/>
-                      <RadioButton x:Name="ThemeSystem" Style="{StaticResource Segment}" Content="Match Windows" GroupName="Theme" Checked="Theme_Checked" Tag="system"/>
-                    </UniformGrid>
-                  </Border>
-                  <TextBlock Text="Game" Style="{StaticResource Kicker}" Margin="1,18,1,9"/>
-                  <Border Style="{StaticResource Card}" Padding="16,4">
-                    <StackPanel>
-                      <Grid Margin="0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                          <TextBlock Text="Memory" FontWeight="SemiBold"/>
-                          <TextBlock x:Name="MemoryHint" Text="512–65,536 MB for Minecraft." Style="{StaticResource Caption}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                          <TextBox x:Name="MemoryBox" Width="84" TextAlignment="Right" AutomationProperties.Name="Memory in MB"/>
-                          <TextBlock Text="MB" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                        </StackPanel>
-                        <!-- One click for the usual sizes; the box still takes any value. -->
-                        <ItemsControl x:Name="MemoryPresets" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
-                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                              <Button x:Name="Preset" Content="{Binding Label}" Tag="{Binding Megabytes}" ToolTip="{Binding Hint}" MinHeight="30" Padding="11,0" Margin="0,0,6,6"
-                                      FontWeight="Normal" Click="MemoryPreset_Click"/>
-                              <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding Recommended}" Value="True">
-                                  <Setter TargetName="Preset" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                </DataTrigger>
-                              </DataTemplate.Triggers>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </Grid>
-                      <Rectangle Style="{StaticResource Rule}"/>
-                      <StackPanel Margin="0,10">
-                        <TextBlock Text="Java" FontWeight="SemiBold"/>
-                        <TextBlock Text="Leave blank for automatic installation. JDK 25 adds a pre-launch check." Style="{StaticResource Caption}"/>
-                        <Grid Margin="0,8,0,0">
-                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <TextBox x:Name="JavaBox" AutomationProperties.Name="Java path"/>
-                          <Button Grid.Column="1" Content="Browse…" Margin="8,0,0,0" Click="BrowseJava_Click"/>
-                        </Grid>
-                      </StackPanel>
-                    </StackPanel>
-                  </Border>
-                  <TextBlock Text="Sign-in" Style="{StaticResource Kicker}" Margin="1,18,1,9"/>
-                  <Border Style="{StaticResource Card}" Padding="16,4">
-                    <StackPanel>
-                      <CheckBox x:Name="DeviceCodeBox" Margin="0,10">
-                        <StackPanel>
-                          <TextBlock Text="Sign in with a code" FontWeight="SemiBold"/>
-                          <TextBlock Text="Use microsoft.com/link for device sign-in." Style="{StaticResource Caption}"/>
-                        </StackPanel>
-                      </CheckBox>
-                      <Rectangle Style="{StaticResource Rule}"/>
-                      <StackPanel Margin="0,10">
-                        <TextBlock Text="Microsoft application ID" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="ClientIdHint" Style="{StaticResource Caption}"/>
-                        <TextBox x:Name="ClientIdBox" Margin="0,8,0,0" FontFamily="Cascadia Mono, Consolas" FontSize="12" AutomationProperties.Name="Microsoft application ID"/>
-                      </StackPanel>
-                    </StackPanel>
-                  </Border>
-                  <TextBlock Text="Updates and privacy" Style="{StaticResource Kicker}" Margin="1,18,1,9"/>
-                  <Border Style="{StaticResource Card}" Padding="16,4">
-                    <StackPanel>
-                      <CheckBox x:Name="UpdatesBox" Margin="0,10,0,4">
-                        <StackPanel>
-                          <TextBlock Text="Keep Token Vault up to date" FontWeight="SemiBold"/>
-                          <TextBlock x:Name="UpdatesHint" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-                        </StackPanel>
-                      </CheckBox>
-                      <Button x:Name="CheckUpdatesButton" Content="Check for updates now" Style="{StaticResource Link}" FontSize="12.5" Margin="30,0,0,12"
-                              Click="CheckUpdatesNow_Click"/>
-                      <Rectangle Style="{StaticResource Rule}"/>
-                      <CheckBox x:Name="StatisticsBox" Margin="0,10">
-                        <StackPanel>
-                          <TextBlock Text="Share anonymous usage statistics" FontWeight="SemiBold"/>
-                          <TextBlock x:Name="StatisticsHint" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-                        </StackPanel>
-                      </CheckBox>
-                    </StackPanel>
-                  </Border>
-                  <TextBlock Text="Storage" Style="{StaticResource Kicker}" Margin="1,18,1,9"/>
-                  <Border Style="{StaticResource Card}" Padding="16,4">
-                    <StackPanel>
-                      <Grid Margin="0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                          <TextBlock Text="Open folders" FontWeight="SemiBold"/>
-                          <TextBlock Text="Game files in C:\TokenVault, sign-in data under %LOCALAPPDATA%\TokenVault." Style="{StaticResource Caption}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                          <Button Content="Game" Click="OpenInstall_Click"/>
-                          <Button Content="Data" Margin="8,0,0,0" Click="OpenData_Click"/>
-                        </StackPanel>
-                      </Grid>
-                    </StackPanel>
-                  </Border>
-                </StackPanel>
-              </ScrollViewer>
-            </DockPanel>
-            <!-- Launcher log: useful for bug reports, out of the way otherwise. -->
-            <DockPanel x:Name="LogView" Visibility="{Binding IsChecked, ElementName=LogTab, Converter={StaticResource ShowWhenChecked}}" Margin="24,0,24,20">
-              <DockPanel DockPanel.Dock="Top" Margin="0,4,0,10">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                  <Button Style="{StaticResource Ghost}" Content="Copy" MinHeight="30" Padding="10,0" Click="CopyLog_Click" ToolTip="Copy the log, for example to attach to a bug report"/>
-                  <Button Style="{StaticResource Ghost}" Content="Clear" MinHeight="30" Padding="10,0" Click="ClearLog_Click"/>
-                </StackPanel>
-                <TextBlock Text="Launcher log" Style="{StaticResource Kicker}" VerticalAlignment="Center"/>
-              </DockPanel>
-              <Border Style="{StaticResource Card}">
-                <Grid>
-                  <TextBox x:Name="ActivityLog" IsReadOnly="True" TextWrapping="Wrap" VerticalContentAlignment="Top" Padding="12,10"
-                           VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Background="Transparent" BorderThickness="0"
-                           AutomationProperties.Name="Launcher log"/>
-                  <TextBlock Text="No log entries yet" Style="{StaticResource Muted}" VerticalAlignment="Center" HorizontalAlignment="Center"
-                             IsHitTestVisible="False" x:Name="LogPlaceholder"/>
-                </Grid>
-              </Border>
-            </DockPanel>
-          </Grid>
-        </DockPanel>
-      </Border>
-    </Grid>
 
     <!-- First run. Each item is optional and remains accessible from Settings. -->
     <Grid x:Name="Onboarding" Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Bg}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">

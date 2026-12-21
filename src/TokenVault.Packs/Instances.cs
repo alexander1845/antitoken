@@ -40,6 +40,8 @@ public sealed partial class Instance
     public DateTimeOffset Created { get; set; } = DateTimeOffset.UtcNow;
     // When Play last started this instance (shown in the library). null: never.
     public DateTimeOffset? LastPlayed { get; set; }
+    // Time spent in the game, added up when it closes.
+    public long PlayedMinutes { get; set; }
 
     [JsonIgnore] public string Directory => Path.Combine(AppPaths.InstanceRoot, Id);
     [JsonIgnore] public string ModsDirectory => Path.Combine(Directory, "mods");

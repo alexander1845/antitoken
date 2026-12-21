@@ -10,7 +10,7 @@ using TokenVault.Vault;
 
 namespace TokenVault.App;
 
-// Small conveniences: instance menus and filter, window size, theme, memory presets, log and link helpers.
+// Small conveniences: instance menus, window size, theme, memory presets, log and link helpers.
 public partial class MainWindow
 {
     private bool loadingTheme;
@@ -28,13 +28,6 @@ public partial class MainWindow
 
     private void DuplicateInstance_Click(object sender, RoutedEventArgs e) => EditInstance(duplicate: true);
 
-    private void Library_DoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left || !IsOnInstance(e.OriginalSource)) return;
-        e.Handled = true;
-        if (running is null) _ = StartGameAsync(null);
-    }
-
     // Only right-clicks on an instance open its menu (ListBox selects the row on right-click first).
     private void Library_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
@@ -46,35 +39,6 @@ public partial class MainWindow
         for (var node = source as DependencyObject; node is not null; node = node is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
             if (node is ListBoxItem) return true;
         return false;
-    }
-
-    private bool LibraryMatches(Instance instance)
-    {
-        string query = LibraryFilter.Text.Trim();
-        return query.Length == 0 || instance.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-               instance.MinecraftVersion.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-               instance.Folder.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-               TokenVault.Launcher.GameInstaller.LoaderName(instance.Loader).Contains(query, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private void UpdateLibrarySearch(int shown)
-    {
-        bool filtering = LibraryFilter.Text.Length > 0;
-        LibrarySearch.Visibility = instances.Count >= 7 || filtering ? Visibility.Visible : Visibility.Collapsed;
-        LibraryFilterHint.Visibility = filtering ? Visibility.Collapsed : Visibility.Visible;
-        ClearLibraryFilter.Visibility = filtering ? Visibility.Visible : Visibility.Collapsed;
-        LibraryEmpty.Visibility = filtering && shown == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void LibraryFilter_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (IsLoaded) RefreshLibrary(settings.SelectedInstance);
-    }
-
-    private void ClearLibraryFilter_Click(object sender, RoutedEventArgs e)
-    {
-        LibraryFilter.Clear();
-        LibraryFilter.Focus();
     }
 
     private void OpenModsFolder_Click(object sender, RoutedEventArgs e)
@@ -105,6 +69,8 @@ public partial class MainWindow
             _ => "on " + local.ToString(local.Year == DateTime.Now.Year ? "d MMM" : "d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture)
         };
     }
+
+    internal static string Playtime(long minutes) => minutes < 60 ? $"{minutes} min" : $"{minutes / 60:N0} h";
 
     // ===================== Window size =====================
 
@@ -152,22 +118,18 @@ public partial class MainWindow
     {
         long total = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         int totalGb = total > 0 ? (int)Math.Round(total / (1024.0 * 1024 * 1024)) : 0;
-        // Leave room for Windows: offer sizes up to the PC's memory minus about 3 GB.
-        int[] sizes = [2, 4, 6, 8, 12, 16];
-        var offered = sizes.Where(gb => totalGb == 0 || gb == 2 || gb <= totalGb - 3).ToList();
-        int recommended = totalGb >= 16 ? 6 : totalGb >= 8 ? 4 : 2;
-        MemoryPresets.ItemsSource = offered.Select(gb => new MemoryPreset(
-            gb == recommended ? $"{gb} GB  ·  recommended" : $"{gb} GB", gb * 1024,
-            gb == recommended ? "A good fit for most modpacks on this PC" : $"{gb * 1024:N0} MB", gb == recommended)).ToList();
-        MemoryHint.Text = totalGb > 0
-            ? $"This PC has {totalGb} GB. More isn't always faster; big modpacks need 6–8 GB."
-            : "512–65,536 MB for Minecraft.";
+        // Leave room for Windows: offer sizes up to the PC's memory minus about 3 GB, and whatever is set now.
+        int[] sizes = [2, 3, 4, 6, 8, 10, 12, 16];
+        MemoryPresets.ItemsSource = sizes.Where(gb => totalGb == 0 || gb == 2 || gb <= totalGb - 3).Select(gb => gb * 1024)
+            .Append(settings.MemoryMb).Distinct().Order()
+            .Select(mb => new MemoryPreset(mb % 1024 == 0 ? $"{mb / 1024} GB" : $"{mb} MB", mb, mb == settings.MemoryMb)).ToList();
+        int good = totalGb >= 16 ? 6 : totalGb >= 8 ? 4 : 2;
+        MemoryHint.Text = (totalGb > 0 ? $"{good} GB suits this PC. " : "") + "Go higher only if a big modpack runs out of memory.";
     }
 
     private void MemoryPreset_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: int megabytes })
-            MemoryBox.Text = megabytes.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (sender is Button { Tag: int megabytes } && SaveSetting(s => s.MemoryMb = megabytes)) LoadMemoryPresets();
     }
 
     private async void CheckUpdatesNow_Click(object sender, RoutedEventArgs e)
@@ -184,7 +146,7 @@ public partial class MainWindow
         }
         finally
         {
-            CheckUpdatesButton.Content = "Check for updates now";
+            CheckUpdatesButton.Content = "Check now";
             CheckUpdatesButton.IsEnabled = true;
         }
     }
@@ -198,9 +160,9 @@ public partial class MainWindow
 
     private void OpenLog()
     {
-        Drawer_Open(this, new RoutedEventArgs());
-        LogTab.IsChecked = true;
+        OpenSettings(AdvancedTab);
         ActivityLog.ScrollToEnd();
+        Dispatcher.BeginInvoke(AdvancedScroll.ScrollToEnd, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     // ===================== First run =====================
@@ -215,4 +177,4 @@ public partial class MainWindow
     }
 }
 
-public sealed record MemoryPreset(string Label, int Megabytes, string Hint, bool Recommended);
+public sealed record MemoryPreset(string Label, int Megabytes, bool Current);

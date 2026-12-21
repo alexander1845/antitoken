@@ -7,7 +7,7 @@
 <p align="center">A Minecraft launcher for Windows that keeps your account away from the mods you run.</p>
 
 <p align="center">
-  <img src="docs/screenshots/15-home.png" width="820" alt="The home page: the last played instance, vault status and every instance as a card">
+  <img src="docs/screenshots/15-home.png" width="820" alt="The home page: the last played instance, who is on your servers and every instance as a card">
 </p>
 
 Most stolen Minecraft accounts go the same way. Someone installs a mod that looks fine, the mod reads the sign-in
@@ -39,11 +39,11 @@ whole modpack onto the window. Modrinth (`.mrpack`), CurseForge, Prism and Multi
 all work, and each pack becomes its own instance with the right version and loader.
 
 Add your servers on the **Servers** tab. They show up in Minecraft's multiplayer list, and the tab shows who's
-online; **Join** starts the game straight into that server ([details](docs/SERVERS.md)).
+online. The home page shows them too; **Join** starts the game straight into that server ([details](docs/SERVERS.md)).
 
 Handy extras: right-click an instance (or use **⋯** next to Play) to edit, duplicate, open its folder or delete it;
-double-click to play. `Ctrl+H` goes home, `Ctrl+1`–`Ctrl+5` switch tabs, `Ctrl+N` makes a new instance, `Ctrl+F` searches, `F2` edits and
-`Ctrl+L` shows the launcher log. Token Vault is dark by default; pick Light or Match Windows under **Settings → Launcher**.
+`Ctrl+H` goes home, `Ctrl+1`–`Ctrl+5` switch tabs, `Ctrl+N` makes a new instance, `Ctrl+F` searches, `F2` edits and
+`Ctrl+,` opens the settings, `Ctrl+L` the log. Token Vault is dark by default; pick Light or Match Windows under **Settings → General**.
 
 <p align="center">
   <img src="docs/screenshots/03-find-mods.png" width="410" alt="Find mods: popular Modrinth mods for the instance's version and loader">
@@ -55,7 +55,7 @@ double-click to play. `Ctrl+H` goes home, `Ctrl+1`–`Ctrl+5` switch tabs, `Ctrl
 **To give them your mods:** select the instance, open the **Share** tab and press **Get a code**. Send the code to your
 friend and keep Token Vault open until it says **Sent!**
 
-**To get a friend's mods:** choose **Have a friend's code?** (or press Ctrl+V anywhere in Token Vault), look at what's
+**To get a friend's mods:** choose **Have a friend's code?** on the home page (or press Ctrl+V anywhere in Token Vault), look at what's
 inside, press **Install**, then **Play now**. You get a new instance with the same mods, Minecraft version and loader.
 
 - Sharing includes the mods you have turned on. You can add resource packs, shaders and mod settings with the switches on
@@ -120,7 +120,7 @@ Be clear about these before trusting it with an account you care about.
   time can stick. If something looks wrong, press **Disconnect** at the top of Token Vault. What a mod can't do is
   sign in as you later.
 - **Signed chat.** On Minecraft 1.19 and newer, the game needs a chat-signing key, and a mod can copy it and sign
-  chat as you for about two days. Turn signed chat off in Protection (bottom left) if your servers don't require it.
+  chat as you for about two days. Turn signed chat off under **Settings → Advanced** if your servers don't require it.
 - **Servers you add** are trusted to be what they say. A malicious one can pass your sign-in on to a different server.
 - **Malware already on your PC** that runs as you (outside the sandbox) can read whatever you can.
 - **Other launchers** don't protect you. Play these mods in Token Vault.

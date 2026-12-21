@@ -483,61 +483,110 @@
       </Style.Triggers>
     </Style>
 
-    <!-- A page in the sidebar, highlighted like a selected instance while its Tag is "home". -->
-    <Style x:Key="NavItem" TargetType="Button">
+    <!-- Icons down the left side. A button is highlighted while its Tag is "on". -->
+    <Style x:Key="RailButton" TargetType="Button">
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
-      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
       <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="ToolTipService.Placement" Value="Right"/>
+      <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Row" Background="Transparent" CornerRadius="10" Height="44">
-              <Grid>
-                <ContentPresenter Margin="21,0,13,0" VerticalAlignment="Center"/>
-                <Rectangle x:Name="Marker" Width="3" Height="24" HorizontalAlignment="Left" Fill="{DynamicResource Accent}"
-                           RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
-              </Grid>
-            </Border>
+            <Grid Height="46" Background="Transparent">
+              <Border x:Name="Row" Background="Transparent" CornerRadius="12" Width="46"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Rectangle x:Name="Marker" Width="4" Height="24" Margin="-2,0,0,0" HorizontalAlignment="Left" Fill="{DynamicResource Accent}" RadiusX="2" RadiusY="2" Visibility="Collapsed"/>
+            </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-              <Trigger Property="Tag" Value="home">
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+              </Trigger>
+              <Trigger Property="Tag" Value="on">
                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentTint}"/>
                 <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
                 <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
               </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
-    <Style x:Key="InstanceRow" TargetType="ListBoxItem">
+    <Style x:Key="RailItem" TargetType="ListBoxItem">
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
-      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="ToolTipService.Placement" Value="Right"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Border x:Name="Row" Background="Transparent" CornerRadius="10" Margin="2" Padding="0,11">
-              <Grid>
-                <ContentPresenter Margin="11,0,13,0"/>
-                <Rectangle x:Name="Marker" Width="3" Height="24" HorizontalAlignment="Left" Fill="{DynamicResource Accent}"
-                           RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
-              </Grid>
-            </Border>
+            <Grid Height="54" Background="Transparent">
+              <Border x:Name="Ring" Width="50" Height="50" CornerRadius="14" BorderThickness="2" BorderBrush="Transparent"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Rectangle x:Name="Marker" Width="4" Height="24" Margin="-2,0,0,0" HorizontalAlignment="Left" Fill="{DynamicResource Accent}" RadiusX="2" RadiusY="2" Visibility="Collapsed"/>
+            </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-              <!-- Not while the home page is showing (Tag "home" on the list). -->
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource LineStrong}"/></Trigger>
+              <!-- Only while an instance is showing: the list's Tag is set on every other page. -->
               <MultiDataTrigger>
                 <MultiDataTrigger.Conditions>
                   <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True"/>
                   <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="{x:Null}"/>
                 </MultiDataTrigger.Conditions>
-                <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentTint}"/>
+                <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                 <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
-                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
               </MultiDataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- One setting: Header is its name, Tag the explanation, the content its control. -->
+    <Style x:Key="SettingRow" TargetType="HeaderedContentControl">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="HeaderedContentControl">
+            <Grid Margin="0,13">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,22,0">
+                <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="Detail" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,2,0,0"/>
+              </StackPanel>
+              <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- A small picture of the theme with its name (the tooltip text) underneath. -->
+    <Style x:Key="ThemeCard" TargetType="RadioButton">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Margin" Value="0,0,12,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Box" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="2" CornerRadius="12" Padding="6,6,6,9">
+              <StackPanel>
+                <ContentPresenter Height="76"/>
+                <TextBlock x:Name="Label" Text="{TemplateBinding AutomationProperties.Name}" FontWeight="SemiBold" TextAlignment="Center" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource LineStrong}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource Accent}"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

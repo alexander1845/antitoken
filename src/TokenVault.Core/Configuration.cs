@@ -108,7 +108,7 @@ public sealed class Configuration
         if (Theme is not ("dark" or "light" or "system")) throw new InvalidDataException("Choose a dark, light or system theme.");
         if (WindowWidth is < 0 or > 16384 || WindowHeight is < 0 or > 16384) throw new InvalidDataException("Invalid window size.");
         if (ClientId.Length > 0 && !Guid.TryParse(ClientId, out _))
-            throw new InvalidDataException("The Microsoft application ID must be a GUID, or empty to use the built-in one.");
+            throw new InvalidDataException("That isn't a Microsoft app ID. Leave it empty to use the built-in one.");
     }
 
     public static string Expand(string path) => Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
