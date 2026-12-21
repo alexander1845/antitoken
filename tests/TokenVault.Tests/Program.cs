@@ -54,8 +54,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("offline upstream refusal before gameplay", OfflineTests),
     ("sandbox folder policy, command-line quoting and Java truststore format", SandboxTests),
     ("server list file, server addresses, pack detection and pack path safety", PackTests),
-    ("join approval and one connection at a time", ApprovalTests),
-    ("joining servers added in Minecraft: hostile input, silent adds, approvals, list, routing", JoiningTests.Run),
+    ("one connection at a time", BusyTests),
+    ("joining servers added in Minecraft: hostile input, home network, disconnect, list, routing", JoiningTests.Run),
     ("server status and quick play", ServerBrowserTests.Run),
     ("broker hardening: game-only connections, join deadline, shared reconnect limit, disconnect", BrokerHardeningTests),
     ("API: wrong-token guesses rate-limited, chat signing can be turned off", ApiHardeningTests),
@@ -79,8 +79,7 @@ foreach (var test in tests)
 Console.WriteLine($"{tests.Length - failures}/{tests.Length} test groups passed. Real Microsoft/Mojang login and Windows isolation are separate acceptance gates.");
 return failures == 0 ? 0 : 1;
 
-// A server the player saved, joined without asking again.
-static JoinApprovals Saved(ServerEntry server) => new([server], askEveryTime: false);
+static JoinRules Saved(ServerEntry server) => new([server]);
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 static async Task Throws<T>(Func<Task> action) where T : Exception
 {
@@ -655,42 +654,21 @@ static Task PackTests()
     return Task.CompletedTask;
 }
 
-static async Task ApprovalTests()
+static async Task BusyTests()
 {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)); var ct = timeout.Token;
     var events = new List<string>();
-    async Task<(byte[] Reply, Task Handling, MockAuthenticator Auth)> Attempt(AskPlayer ask, BrokerGate? slot)
-    {
-        var local = new TcpListener(IPAddress.Loopback, 0); local.Start();
-        var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
-        var accepted = await local.AcceptTcpClientAsync(ct); local.Stop();
-        var auth = new MockAuthenticator(new TaskCompletionSource<string>());
-        // Port 9 (discard) on loopback: an approved join would try to connect here; a blocked one never does.
-        var broker = new ConnectionBroker(new JoinApprovals([new ServerEntry("Hypixel", "127.0.0.1", 9)], true, ask), Profile(), auth, events.Add, slot);
-        Task handling = broker.HandleAsync(accepted.GetStream(), ct);
-        _ = handling.ContinueWith(_ => accepted.Dispose(), TaskScheduler.Default); // the game sees the socket close
-        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("127.0.0.1", 9, 2), -1, ct);
-        try { await PacketIO.WriteAsync(game.GetStream(), PacketIO.LoginStart(Profile()), -1, ct); }
-        catch (IOException) { } // a refused connection may already be closed
-        byte[] reply = [];
-        try { reply = await PacketIO.ReadAsync(game.GetStream(), -1, ct); } catch (Exception ex) when (ex is IOException or EndOfStreamException) { }
-        return (reply, handling, auth);
-    }
-
-    // A join the player didn't approve gets a disconnect message and never reaches the authenticator.
-    var asked = new List<string>();
-    var blocked = await Attempt((request, _) => { asked.Add(request.Server.Name); return Task.FromResult(JoinAnswer.Block); }, null);
-    await blocked.Handling;
-    Check(asked.SequenceEqual(new[] { "Hypixel" }), "Player was not asked before joining.");
-    Check(blocked.Reply.Length > 0 && blocked.Reply[0] == 0, "Blocked join did not get a disconnect message.");
-    Check(blocked.Auth.Calls == 0 && events.Contains("broker:blocked:127.0.0.1"), "Blocked join reached authentication.");
-
-    // While a connection holds the shared slot, any other connection (any server) is refused before approval or login.
+    // While a connection holds the shared slot, any other connection (any server) is refused before any lookup or login.
     var slot = new BrokerGate(); Check(slot.TryEnter(), "Gate not free.");
-    bool approvalAsked = false;
-    var busy = await Attempt((_, _) => { approvalAsked = true; return Task.FromResult(JoinAnswer.Join); }, slot);
-    await Throws<InvalidOperationException>(() => busy.Handling);
-    Check(!approvalAsked && busy.Auth.Calls == 0 && events.Contains("broker:busy:127.0.0.1"), "Second connection was not refused.");
+    var local = new TcpListener(IPAddress.Loopback, 0); local.Start();
+    using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
+    using var accepted = await local.AcceptTcpClientAsync(ct); local.Stop();
+    var auth = new MockAuthenticator(new TaskCompletionSource<string>());
+    var broker = new ConnectionBroker(Saved(new("Hypixel", "127.0.0.1", 9)), Profile(), auth, events.Add, slot);
+    Task handling = broker.HandleAsync(accepted.GetStream(), ct);
+    await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("127.0.0.1", 9, 2), -1, ct);
+    await Throws<InvalidOperationException>(() => handling);
+    Check(auth.Calls == 0 && events.Contains("broker:busy:127.0.0.1"), "Second connection was not refused.");
 }
 
 // A minimal online-mode server: encryption, login success, then sends `fill` bytes forever (or until closed).
@@ -811,11 +789,11 @@ static async Task BrokerHardeningTests()
         Check((await PacketIO.ReadAsync(gs, -1, ct))[0] == 2, "Login success missing.");
         await PacketIO.WriteAsync(gs, [3], -1, ct);
         await PacketIO.ReadAsync(gs, -1, ct);
-        lock (liveEvents) Check(liveEvents.Contains("broker:connected:127.0.0.1"), "Live connection not reported.");
-        Check(liveGate.DisconnectActive() is { Host: "127.0.0.1" }, "Disconnect found no live connection.");
+        lock (liveEvents) Check(liveEvents.Contains($"broker:connected:127.0.0.1:{remotePort}"), "Live connection not reported.");
+        Check(liveGate.DisconnectActive() && liveGate.Stopped, "Disconnect found no live connection.");
         await handling.WaitAsync(TimeSpan.FromSeconds(5), ct);
         lock (liveEvents) Check(liveEvents.Contains("broker:disconnected:127.0.0.1"), "Disconnect not reported.");
-        Check(liveGate.DisconnectActive() is null, "Connection still marked live.");
+        Check(!liveGate.DisconnectActive(), "Connection still marked live.");
     }
     serverStop.Cancel(); try { await serverDone; } catch (Exception) { }
     remote.Stop(); local.Stop();
@@ -1025,7 +1003,7 @@ static Task TelemetryTests()
     foreach (var (name, props2) in new (string, Dictionary<string, string>?)[]
     {
         ("anything_else", null), ("game_launched", new() { ["username"] = "VaultTester" }), ("game_launched", new() { ["loader"] = "a@b.c" }),
-        ("join_approved", new() { ["source"] = "play.example.net:25565" })
+        ("join_failed", new() { ["source"] = "play.example.net:25565" })
     })
         try { Telemetry.Payload(name, props2, "phc_test", id, "1", "1", DateTimeOffset.UnixEpoch); throw new Exception("Statistics accepted: " + name); }
         catch (ArgumentException) { }

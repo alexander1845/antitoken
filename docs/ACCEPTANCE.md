@@ -100,12 +100,11 @@ gameplay stream. Testing must not label this project an all-purpose mod sandbox.
 1. **Game-only broker.** While the game runs, open a TCP connection to the broker port from PowerShell:
    `Test-NetConnection 127.0.0.1 -Port <port>`. (Find it with
    `Get-NetTCPConnection -State Listen -OwningProcess (Get-Process TokenVault).Id`.) Activity shows "Turned away another
-   program"; no approval prompt appears. Joining from the game's server list still works.
-2. **Join prompt.** The prompt appears at the top of the screen the game is on, also when the game is fullscreen. Join is
-   greyed out for about a second, stays grey while you keep clicking, and only works while the prompt is the active
-   window. After answering, the game is in front again.
+   program". Joining from the game's server list still works.
+2. **Join notification.** Joining a server shows its address in the corner for a few seconds, windowed and fullscreen.
+   The game keeps the focus and the mouse, and clicks go through the notification.
 3. **Disconnect.** After joining, the green bar names the server. Disconnect drops the game to its
-   "connection lost" screen; joining again asks again.
+   "connection lost" screen; joining again is refused until the game is restarted.
 4. **Long sessions.** With `SessionMinutes` set to 2, join a server and keep playing past 2 minutes: the
    connection stays up. A new join after that is refused with an "expired" message in the game.
 5. **Signed chat off.** Turn it off, launch 1.19.1+, join a server with `enforce-secure-profile=false`: chat
@@ -128,13 +127,10 @@ gameplay stream. Testing must not label this project an all-purpose mod sandbox.
 12. **Ping.** The multiplayer list's ping for a server matches the official launcher's within a couple of ms, and so
     does the in-game ping in the player list.
 13. **Servers added in Minecraft.** In **Multiplayer**, add a server you control that Token Vault doesn't know, and join
-    it. The prompt shows its full address and says you haven't joined it before. Block it: nothing connects, and it isn't
-    on the Servers tab. Approve it: you join, and it is on the Servers tab. Restart both; it's still in both lists. Repeat
-    with **Direct Connection**, with an address that uses an SRV record, on 1.8.9, 1.12.2, 1.20.1 and the newest
-    version, and with each loader.
-14. **Don't ask again.** Tick it and join: the next join isn't asked about. Disconnect in Token Vault, or press
-    **Ask me again** on the Servers tab: the next one is.
-15. **Home network.** Join a server on your own PC (`localhost`) and one on another device. The list shows no status
-    before the first approval, and the prompt warns where the address leads.
-16. **Lists.** Remove a server in Token Vault: after the next launch it's gone from Minecraft too. Delete one in Minecraft:
+    it. You join without a question, and it is on the Servers tab. Restart both; it's still in both lists. Repeat with
+    **Direct Connection**, with an address that uses an SRV record, on 1.8.9, 1.12.2, 1.20.1 and the newest version, and
+    with each loader.
+14. **Home network.** Join `localhost` and a server on another device at home: both are refused, with a message that says
+    to add them. After adding them on the Servers tab and restarting the game, both work.
+15. **Lists.** Remove a server in Token Vault: after the next launch it's gone from Minecraft too. Delete one in Minecraft:
     it stays deleted there. Names, icons and order of servers you added in Minecraft don't change.

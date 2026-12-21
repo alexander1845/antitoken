@@ -12,13 +12,13 @@ public sealed class Telemetry(HttpClient http, Func<bool> enabled, string instal
 {
     public static readonly IReadOnlySet<string> Events = new HashSet<string>(StringComparer.Ordinal)
     {
-        "app_started", "consent_given", "game_launched", "game_exited", "join_approved", "join_blocked", "join_failed",
+        "app_started", "consent_given", "game_launched", "game_exited", "join_blocked", "join_failed",
         "join_refused_foreign", "pack_imported", "update_available", "update_installed", "update_failed"
     };
     private static readonly IReadOnlySet<string> Properties = new HashSet<string>(StringComparer.Ordinal)
     {
         "minecraft_version", "loader", "result", "source", "from_version", "to_version", "protection",
-        "confirm_joins", "chat_signing", "clipboard", "minutes"
+        "chat_signing", "clipboard", "minutes"
     };
 
     public static Telemetry Create(Func<bool> enabled, string installId) =>

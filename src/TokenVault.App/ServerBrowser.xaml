@@ -70,8 +70,6 @@
                     <TextBlock x:Name="State" Text="{Binding State}" Style="{StaticResource Caption}" TextWrapping="NoWrap"/>
                     <TextBlock Text="{Binding Details}" Style="{StaticResource Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                   </DockPanel>
-                  <Button x:Name="AskAgain" Style="{StaticResource Link}" Content="Joins without asking. Ask me again" FontSize="12" FontWeight="Normal" Visibility="Collapsed"
-                          HorizontalAlignment="Left" Margin="0,4,0,0" Tag="{Binding Entry}" Click="AskAgain_Click"/>
                 </StackPanel>
                 <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE8C8;" FontSize="14" VerticalAlignment="Center"
                         Margin="0,0,6,0" ToolTip="Copy address" AutomationProperties.Name="{Binding Address, StringFormat='Copy {0}'}"
@@ -93,9 +91,6 @@
               </Grid>
             </Border>
             <DataTemplate.Triggers>
-              <DataTrigger Binding="{Binding Entry.SkipAsking}" Value="True">
-                <Setter TargetName="AskAgain" Property="Visibility" Value="Visible"/>
-              </DataTrigger>
               <DataTrigger Binding="{Binding Online}" Value="True">
                 <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Good}"/>
                 <Setter TargetName="State" Property="Foreground" Value="{DynamicResource Good}"/>

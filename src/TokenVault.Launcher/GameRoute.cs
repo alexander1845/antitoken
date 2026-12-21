@@ -13,7 +13,7 @@ namespace TokenVault.Launcher;
 // so are the installed files.
 //
 // This is plumbing, not protection. A mod can undo it, and then its connection reaches a server without any way to sign in,
-// because the game only holds a stand-in token. What protects the sign-in is in ConnectionBroker and JoinApprovals.
+// because the game only holds a stand-in token. What protects the sign-in is in ConnectionBroker.
 public static class GameRoute
 {
     private const string Bootstrap = "io/netty/bootstrap/Bootstrap.class";

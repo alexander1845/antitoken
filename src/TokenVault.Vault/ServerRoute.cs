@@ -6,7 +6,7 @@ namespace TokenVault.Vault;
 
 public enum ServerPlace { Internet, HomeNetwork, ThisPc }
 
-// Where a server address leads right now. It is looked up once per connection: the player approves, and Token Vault
+// Where a server address leads right now. It is looked up once per connection: JoinRules checks, and Token Vault
 // connects to, these same addresses, so a name can't point somewhere else in between.
 public sealed record ServerRoute(ServerEntry Server, IReadOnlyList<ServerResolver.Endpoint> Endpoints, IPAddress[] Addresses, ServerPlace Place)
 {
@@ -56,8 +56,4 @@ public sealed record ServerRoute(ServerEntry Server, IReadOnlyList<ServerResolve
         if (address.AddressFamily == AddressFamily.InterNetworkV6) return !address.IsIPv6Multicast && !address.Equals(IPAddress.IPv6Any);
         return address.AddressFamily == AddressFamily.InterNetwork && address.GetAddressBytes()[0] is > 0 and < 224;
     }
-
-    // The address itself already says it is local, so whoever typed or approved it saw that.
-    public static bool SaysLocal(string host) => host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-        (IPAddress.TryParse(host, out var address) && PlaceOf(address) != ServerPlace.Internet);
 }

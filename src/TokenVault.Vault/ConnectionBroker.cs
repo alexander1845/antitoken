@@ -20,10 +20,12 @@ public sealed class BrokerGate
     private readonly object sync = new();
     private long lastLogin;
     private CancellationTokenSource? active;
-    private ServerEntry? activeServer;
+    private volatile bool stopped;
 
     public bool TryEnter() => slot.Wait(0);
-    public void Exit() { SetActive(null, null); slot.Release(); }
+    public void Exit() { SetActive(null); slot.Release(); }
+    // The player pressed Disconnect: no more sign-ins in this game session, or a mod could simply join again.
+    public bool Stopped => stopped;
 
     // At most one sign-in every 3 seconds, across all servers.
     public bool TryStartLogin()
@@ -37,15 +39,17 @@ public sealed class BrokerGate
         }
     }
 
-    internal void SetActive(CancellationTokenSource? relay, ServerEntry? server) { lock (sync) (active, activeServer) = (relay, server); }
+    public void SetActive(CancellationTokenSource? relay) { lock (sync) active = relay; }
 
-    // Ends the live server connection (the game shows "connection lost") and says which server it was. null: none is live.
-    public ServerEntry? DisconnectActive()
+    // Ends the live server connection (the game shows "connection lost"). False when none is live.
+    public bool DisconnectActive()
     {
         lock (sync)
         {
-            active?.Cancel();
-            return active is null ? null : activeServer;
+            if (active is null) return false;
+            stopped = true;
+            active.Cancel();
+            return true;
         }
     }
 }
@@ -67,9 +71,9 @@ public sealed class ConnectionOrigin
 public sealed class SessionExpiredException() : Exception("The game session's sign-in has expired.");
 
 // Every server connection of the game arrives here (GameRoute sends them) and says in its handshake which address it wants.
-// That address comes from an untrusted process, so it is only ever a question: Token Vault looks it up, asks JoinApprovals
-// (and through it the player, who sees that same address), makes the connection itself and signs in to that connection
-// alone. A mod that asks for some other address gets a prompt naming that address, never a sign-in.
+// That address comes from an untrusted process. Token Vault looks it up, checks it against JoinRules, makes the connection
+// itself and signs in to that connection alone. A mod can make the game join a server this way, as it can chat or trade for
+// the player, but it never gets the sign-in itself.
 // One game connection at a time (gate). origin: when set, only connections from the game process are served.
 // joinDeadline: no new sign-ins after it (connections already playing are not cut; they end when the game or Token Vault
 // stops). ownPort: Token Vault's local API, which is never a server.
@@ -78,7 +82,7 @@ public sealed class SessionExpiredException() : Exception("The game session's si
 //   1.19 (759/760) Encryption Response has a "has verify token" flag
 //   1.20.2 (764)  the client acknowledges Login Success before the game starts
 //   1.20.5 (766)  Encryption Request says whether the server authenticates; cookie requests exist
-public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile profile,
+public sealed class ConnectionBroker(JoinRules rules, PlayerProfile profile,
     IConnectionAuthenticator authenticator, Action<string> audit, BrokerGate? gate = null,
     int protocol = 775, ConnectionOrigin? origin = null, DateTimeOffset? joinDeadline = null, int ownPort = 0,
     Func<ServerEntry, CancellationToken, Task<ServerRoute>>? resolve = null)
@@ -86,8 +90,6 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
     // The multiplayer screen checks many servers at once.
     private const int MaxConnections = 32, MaxRecent = 128;
     private static readonly TimeSpan LoginLimit = TimeSpan.FromSeconds(40);
-    // The game gives up on a login after about 30 s, which has to cover the lookup and the prompt.
-    private static readonly TimeSpan AnswerBy = TimeSpan.FromSeconds(27), LongestPrompt = TimeSpan.FromSeconds(25);
     private readonly BrokerGate gate = gate ?? new();
     private readonly Func<ServerEntry, CancellationToken, Task<ServerRoute>> resolve = resolve ?? ServerResolver.ResolveAsync;
     private readonly List<ServerRoute> recent = []; // servers looked up in this session, newest last
@@ -167,7 +169,12 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
             // fields such as 1.19's signed profile key reach the server unchanged.
             var start = await PacketIO.ReadAsync(downstream, -1, ct);
             CheckLoginStart(start);
-            var began = System.Diagnostics.Stopwatch.StartNew();
+            if (gate.Stopped)
+            {
+                audit("broker:stopped:" + (asked?.Host ?? "game"));
+                await Disconnect(downstream, "Token Vault: you pressed Disconnect. Restart Minecraft to join servers again.", -1, lifetime);
+                return;
+            }
             if (!gate.TryStartLogin())
             {
                 audit("broker:ratelimited:" + (asked?.Host ?? "game"));
@@ -190,7 +197,6 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
             try { route = await LookUpAsync(target, ct); }
             catch (Exception ex) when (ex is SocketException or ArgumentException or OperationCanceledException && !lifetime.IsCancellationRequested)
             {
-                // Nothing to ask the player about: there is no such server.
                 audit("broker:failed:" + target.Host + ":" + ex.GetType().Name);
                 await Disconnect(downstream, $"Token Vault: couldn't find {target.Host}. Check the address and your internet connection.", -1, lifetime);
                 return;
@@ -200,33 +206,18 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
                 await Disconnect(downstream, "Token Vault: that address is Token Vault itself, not a server.", -1, lifetime);
                 return;
             }
-            var left = AnswerBy - began.Elapsed;
-            if (left > LongestPrompt) left = LongestPrompt;
-            JoinDecision decision;
-            using (var answer = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            if (!rules.Allows(route))
             {
-                answer.CancelAfter(left > TimeSpan.Zero ? left : TimeSpan.Zero);
-                var watching = CancelWhenClosedAsync(downstream, answer);
-                decision = await approvals.ApproveAsync(route, left, answer.Token);
-                answer.Cancel();
-                await watching;
-            }
-            lifetime.ThrowIfCancellationRequested();
-            if (decision == JoinDecision.Blocked)
-            {
-                audit("broker:blocked:" + target.Host);
-                await Disconnect(downstream, approvals.Paused
-                    ? "Token Vault blocked several joins in a row, so it won't ask again for a minute."
-                    : "Token Vault didn't join this server. To play here, join again and press Join in Token Vault's window.", -1, lifetime);
+                audit("broker:home:" + target.Host);
+                await Disconnect(downstream, $"Token Vault: {target.Host} is on your {(route.Place == ServerPlace.ThisPc ? "own PC" : "home network")}. To play there, add it on the Servers tab in Token Vault, then restart Minecraft.", -1, lifetime);
                 return;
             }
-            if (decision == JoinDecision.Approved) audit("broker:approved:" + target.Host);
             int compression = -1;
             bool loggedIn = false;
             CipherStream? encrypted = null;
             try
             {
-                // To the addresses that were approved, never looked up again. The handshake carries the server's address
+                // To the addresses that were just checked, never looked up again. The handshake carries the server's address
                 // (1.17+) or the machine it leads to (older versions), then comes the game's own Login Start.
                 var endpoint = route.Endpoint;
                 using var remote = await route.ConnectAsync(ct);
@@ -267,7 +258,7 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
                             encrypted = new CipherStream(upstream, secret);
                             upstream = encrypted;
                             authenticated = true;
-                            audit("broker:authenticated:" + target.Host);
+                            audit("broker:authenticated:" + target.Address);
                         }
                         finally { CryptographicOperations.ZeroMemory(secret); }
                         continue; // Encryption packet and keys NEVER forwarded to the JVM.
@@ -304,8 +295,9 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
                         }
                         loginDeadline.CancelAfter(Timeout.InfiniteTimeSpan);
                         using var relay = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
-                        gate.SetActive(relay, target);
-                        audit("broker:connected:" + target.Host);
+                        gate.SetActive(relay);
+                        rules.Joined(target);
+                        audit("broker:connected:" + target.Address);
                         try
                         {
                             Task outgoing = downstream.CopyToAsync(upstream, 65536, relay.Token);
@@ -316,7 +308,7 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
                         }
                         finally
                         {
-                            gate.SetActive(null, null);
+                            gate.SetActive(null);
                             audit("broker:disconnected:" + target.Host);
                         }
                         return;
@@ -349,22 +341,6 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
             finally { encrypted?.Dispose(); }
         }
         finally { gate.Exit(); }
-    }
-
-    // Cancel in the game's "Connecting" screen closes the connection: take the prompt away instead of leaving it to time out.
-    private static async Task CancelWhenClosedAsync(Stream downstream, CancellationTokenSource waiting)
-    {
-        if (downstream is not NetworkStream { Socket: var socket }) return;
-        try
-        {
-            while (!waiting.IsCancellationRequested)
-            {
-                if (socket.Poll(0, SelectMode.SelectRead) && socket.Available == 0) { waiting.Cancel(); return; }
-                await Task.Delay(200, waiting.Token);
-            }
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { waiting.Cancel(); }
     }
 
     private static Task Disconnect(Stream downstream, string text, int compression, CancellationToken ct)
@@ -419,15 +395,14 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
 
     // Which server the player means. The game follows SRV records and reverse DNS before it connects, so the address it asks
     // for can differ from the one on the player's list. A saved server, or one the multiplayer screen just showed, is
-    // recognised by looking up where it leads. Whatever this returns is only a name to look up, show and connect to, so a
-    // wrong guess can't sign in anywhere the player didn't approve.
+    // recognised by looking up where it leads. Whatever this returns is looked up and checked like any other address.
     private async Task<ServerEntry> IdentifyAsync(ServerEntry asked, CancellationToken ct)
     {
-        if (approvals.Find(asked) is { } same) return same;
+        if (rules.Find(asked) is { } same) return same;
         List<ServerRoute> seen;
         lock (recent) seen = [.. recent];
         seen.Reverse();
-        var unseen = approvals.Known().Where(k => k.Port == 25565 && !seen.Any(r => r.Server.SameAddress(k))).ToList();
+        var unseen = rules.Known().Where(k => k.Port == 25565 && !seen.Any(r => r.Server.SameAddress(k))).ToList();
         if (unseen.Count > 0)
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -439,15 +414,15 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
             }));
             seen.AddRange(found.OfType<ServerRoute>());
         }
-        var ordered = seen.OrderByDescending(r => approvals.Find(r.Server) is not null).ToList(); // stable: newest first within each
-        if (ordered.Find(r => r.LeadsTo(asked)) is { } byRecord) return approvals.Find(byRecord.Server) ?? byRecord.Server;
+        var ordered = seen.OrderByDescending(r => rules.Find(r.Server) is not null).ToList(); // stable: newest first within each
+        if (ordered.Find(r => r.LeadsTo(asked)) is { } byRecord) return rules.Find(byRecord.Server) ?? byRecord.Server;
         // Typed as an IP address: newer versions ask for that machine's own name instead.
         var numeric = ordered.Where(r => r.Server.Port == asked.Port && IPAddress.TryParse(r.Server.Host, out _)).ToList();
         if (numeric.Count > 0)
             try
             {
                 var route = await LookUpAsync(asked, ct);
-                if (numeric.Find(r => route.Addresses.Contains(r.Addresses[0])) is { } byAddress) return approvals.Find(byAddress.Server) ?? byAddress.Server;
+                if (numeric.Find(r => route.Addresses.Contains(r.Addresses[0])) is { } byAddress) return rules.Find(byAddress.Server) ?? byAddress.Server;
             }
             catch (Exception ex) when (ex is SocketException or ArgumentException) { }
         return asked;
@@ -477,7 +452,7 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
         if (asked is not null)
             try { route = await LookUpAsync(asked, ct); }
             catch (Exception ex) when (ex is SocketException or ArgumentException || (ex is OperationCanceledException && !ct.IsCancellationRequested)) { }
-        bool mayShow = route is not null && approvals.MayShowStatus(route);
+        bool mayShow = route is not null && rules.Allows(route);
         using var upstream = mayShow ? await StatusConnection.OpenAsync(route!, protocol, marker, ct) : null;
         byte[] response = upstream?.Response ?? PacketIO.Packet(0, s => PacketIO.WriteString(s, JsonSerializer.Serialize(new
         {
@@ -486,7 +461,7 @@ public sealed class ConnectionBroker(JoinApprovals approvals, PlayerProfile prof
             description = new
             {
                 text = asked is null ? "This address can't be used" : route is null ? "Can't find this server" :
-                    mayShow ? "Can't reach this server" : route.Place == ServerPlace.ThisPc ? "On this PC. Join to check it." : "On your home network. Join to check it."
+                    mayShow ? "Can't reach this server" : route.Place == ServerPlace.ThisPc ? "On this PC. Add it in Token Vault first." : "On your home network. Add it in Token Vault first."
             }
         })));
         await PacketIO.WriteAsync(stream, response, -1, ct);

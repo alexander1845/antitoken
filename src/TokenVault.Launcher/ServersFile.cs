@@ -6,7 +6,7 @@ namespace TokenVault.Launcher;
 
 // Keeps the servers saved in Token Vault and the instance's own multiplayer list (servers.dat, uncompressed NBT) together.
 // The list belongs to the player: servers added in Minecraft stay in it, with their names, icons and order. Being on it
-// means nothing for signing in, since any mod can edit the file; JoinApprovals decides that.
+// gives a server no rights, since any mod can edit the file.
 //
 // Only touched while no game is running. The file is written by the sandbox, so it is read as hostile input: never through
 // a link, with a size limit, and only if every byte of it makes sense.

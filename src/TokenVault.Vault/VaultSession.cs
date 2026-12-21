@@ -14,34 +14,28 @@ public sealed class VaultSession : IAsyncDisposable
     private readonly HttpClient http;
     private readonly AuditLog log;
     private readonly BrokerGate gate;
-    private readonly JoinApprovals approvals;
 
     public SessionDescriptor Descriptor { get; }
     public Task Completion => networking;
 
     private VaultSession(CancellationTokenSource lifetime, WebApplication app, Task networking, X509Certificate2 certificate,
-        HttpClient http, AuditLog log, BrokerGate gate, JoinApprovals approvals, SessionDescriptor descriptor)
+        HttpClient http, AuditLog log, BrokerGate gate, SessionDescriptor descriptor)
     {
         this.lifetime = lifetime; this.app = app; this.networking = networking; this.certificate = certificate;
-        this.http = http; this.log = log; this.gate = gate; this.approvals = approvals; Descriptor = descriptor;
+        this.http = http; this.log = log; this.gate = gate; Descriptor = descriptor;
     }
 
-    // The player's "Disconnect" button: ends the live server connection, and asks before the next join there. False when
-    // none is live.
-    public bool DisconnectActive()
-    {
-        if (gate.DisconnectActive() is not { } server) return false;
-        approvals.AskAgain(server);
-        return true;
-    }
+    // The player's "Disconnect" button: ends the live server connection, and no other join works until the game is started
+    // again. False when none is live.
+    public bool DisconnectActive() => gate.DisconnectActive();
 
     // observe receives the same sanitized classifications as the audit log (no tokens, bodies or hashes).
-    // ask, save, chosen: see JoinApprovals.
+    // save: see JoinRules.
     // origin: which loopback connections count as the game (null: any, for tests).
     // After `expires` the fake token stops working and no new server sign-in happens, but a connection that is already
     // playing keeps going: it holds no token, and cutting it would drop the player mid-game. Everything closes on stop.
     public static async Task<VaultSession> StartAsync(Configuration config, MinecraftIdentity identity, string auditPath, CancellationToken stop,
-        Action<string>? observe = null, AskPlayer? ask = null, Action<ServerEntry>? save = null, ServerEntry? chosen = null, ConnectionOrigin? origin = null)
+        Action<string>? observe = null, Action<ServerEntry>? save = null, ConnectionOrigin? origin = null)
     {
         DateTimeOffset expires = new[] { identity.ExpiresAt.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(config.SessionMinutes) }.Min();
         if (expires <= DateTimeOffset.UtcNow) throw new UserVisibleException("Sign-in expires too soon. Sign out and sign in again.");
@@ -58,15 +52,14 @@ public sealed class VaultSession : IAsyncDisposable
             await app.StartAsync(lifetime.Token);
             var authenticator = new MojangConnectionAuthenticator(http, identity);
             var gate = new BrokerGate();
-            var approvals = new JoinApprovals(config.Servers, config.ConfirmJoins, ask, save, chosen);
             var listener = ConnectionBroker.Listen();
             int gateway = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-            Task networking = new ConnectionBroker(approvals, identity.Profile, authenticator, Audit, gate, config.Protocol, origin, expires, config.HttpsPort)
+            Task networking = new ConnectionBroker(new JoinRules(config.Servers, save), identity.Profile, authenticator, Audit, gate, config.Protocol, origin, expires, config.HttpsPort)
                 .RunAsync(listener, lifetime.Token);
             var descriptor = new SessionDescriptor(identity.Profile, fake, Convert.ToBase64String(cert.Export(X509ContentType.Cert)),
                 config.HttpsPort, gateway, config.MinecraftVersion, expires);
             log.Write("session:started");
-            return new VaultSession(lifetime, app, networking, cert, http, log, gate, approvals, descriptor);
+            return new VaultSession(lifetime, app, networking, cert, http, log, gate, descriptor);
         }
         catch
         {

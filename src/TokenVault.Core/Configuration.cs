@@ -11,8 +11,7 @@ public sealed class Configuration
     public bool UseDeviceCode { get; set; }
     public int OAuthPort { get; set; } = 25597;
     public int HttpsPort { get; set; } = 25599;
-    // The servers the player approved, by typing them into Token Vault or by pressing Join in its window. Token Vault
-    // signs in to no other server without asking first (see JoinApprovals).
+    // The servers the player added in Token Vault or has joined from Minecraft.
     public List<ServerEntry> Servers { get; set; } = [];
     public const int MaxServers = 100;
     // Token Vault's own game install (versions/, libraries/, assets/, runtime/). Fixed, never the official launcher's
@@ -23,8 +22,6 @@ public sealed class Configuration
     public int MemoryMb { get; set; } = 4096;
     public int SessionMinutes { get; set; } = 240;
     public bool AllowClipboard { get; set; }
-    // Ask in Token Vault's window before every server join, so a mod can't quietly join as you.
-    public bool ConfirmJoins { get; set; } = true;
     // Serve the 1.19+ chat-signing key to the game. Many servers (vanilla's default "enforce-secure-profile") require it,
     // but any mod can copy the key and sign chat as you until it expires (about two days). Off: unsigned chat only.
     public bool AllowChatSigning { get; set; } = true;
@@ -113,7 +110,7 @@ public sealed class Configuration
             throw new InvalidDataException("That isn't a Microsoft app ID. Leave it empty to use the built-in one.");
     }
 
-    // Adds a server the player approved, or updates the one with the same address. False: the list is full.
+    // Adds a server the player joined, or updates the one with the same address. False: the list is full.
     public bool Remember(ServerEntry server)
     {
         server.Validate();
@@ -129,9 +126,8 @@ public sealed class Configuration
     public static string Expand(string path) => Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
 }
 
-// HomeNetwork: the player was told this address leads to their own PC or home network and joined it anyway.
-// SkipAsking: the player chose "Don't ask again for this server".
-public sealed record ServerEntry(string Name, string Host, int Port = 25565, bool HomeNetwork = false, bool SkipAsking = false)
+// JoinedInGame: saved because the game joined it. Not typed into Token Vault by the player (see JoinRules).
+public sealed record ServerEntry(string Name, string Host, int Port = 25565, bool JoinedInGame = false)
 {
     // As a player would type it.
     [JsonIgnore] public string Address => Port == 25565 ? Host : $"{Host}:{Port}";
@@ -165,8 +161,8 @@ public sealed record ServerEntry(string Name, string Host, int Port = 25565, boo
     }
 
     // An address the game asked for. Any mod can send one, so it is held to plain host names and IPv4 addresses: no spaces,
-    // control characters, option-like names or look-alike letters (those arrive as "xn--"). The player sees all of it before
-    // anything is signed in, and the name is always the address itself, never a label the game chose. null: not usable.
+    // control characters, option-like names or look-alike letters (those arrive as "xn--"). The name is always the address
+    // itself, never a label the game chose. null: not usable.
     public static ServerEntry? FromGame(string host, int port)
     {
         host = host.ToLowerInvariant();

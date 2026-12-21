@@ -17,16 +17,15 @@ internal static class JoiningTests
     {
         Addresses();
         Places();
-        await ApprovalRules();
+        Rules();
         Remembering();
-        Guard();
         ServerList();
         HostileServerList();
-        await SilentlyAddedServer();
-        await ApprovedServer();
+        await HostileAddresses();
+        await NewServer();
         await KnownServerBehindRecord();
-        await StatusBeforeApproval();
-        await CancelledInGame();
+        await HomeNetwork();
+        await AfterDisconnect();
         PatchedClass();
         PatchedJar();
     }
@@ -63,78 +62,26 @@ internal static class JoiningTests
             Check(!ServerRoute.IsUsable(IPAddress.Parse(bad)), bad + " is not a server.");
     }
 
-    // ----- Approval
+    // ----- Rules
 
     private static ServerRoute Route(ServerEntry server, ServerPlace place = ServerPlace.Internet, int? port = null) =>
         new(server, [new(server.Host, port ?? server.Port)], [IPAddress.Loopback], place);
 
-    private static async Task ApprovalRules()
+    private static void Rules()
     {
-        var clock = DateTimeOffset.UnixEpoch;
-        var asked = new List<JoinRequest>();
+        ServerEntry typed = new("Friends", "smp.example.com"), other = new("other.example.com", "other.example.com");
         var saved = new List<ServerEntry>();
-        var answer = JoinAnswer.Join;
-        ServerEntry known = new("Friends", "smp.example.com"), other = new("other.example.com", "other.example.com");
-        JoinApprovals New(bool everyTime, ServerEntry? chosen, params ServerEntry[] list) =>
-            new(list, everyTime, (request, _) => { asked.Add(request); return Task.FromResult(answer); }, saved.Add, chosen, () => clock);
-        async Task<JoinDecision> Try(JoinApprovals approvals, ServerEntry server, ServerPlace place = ServerPlace.Internet) =>
-            await approvals.ApproveAsync(Route(server, place), TimeSpan.FromSeconds(25), CancellationToken.None);
-
-        // A new address is asked about even when the player turned the question off; a known one then isn't.
-        var approvals = New(false, null, known);
-        Check(await Try(approvals, known) == JoinDecision.Allowed && asked.Count == 0, "Asked although the player turned it off.");
-        Check(await Try(approvals, other) == JoinDecision.Approved && asked is [{ IsNew: true }] && saved.SequenceEqual([other]), "A new server was not asked about and saved.");
-        Check(await Try(approvals, other) == JoinDecision.Allowed && asked.Count == 1, "An approved server stayed new.");
-        // The same host on another port is another server.
-        Check(await Try(approvals, known with { Port = 25566 }) == JoinDecision.Approved && asked.Count == 2, "Approval leaked to another port.");
-
-        // Asked every time by default, until "Don't ask again", which Disconnect undoes.
-        asked.Clear(); saved.Clear();
-        approvals = New(true, null, known);
-        await Try(approvals, known); await Try(approvals, known);
-        Check(asked.Count == 2 && asked.All(a => !a.IsNew) && saved.Count == 0, "A known server must be asked about every time.");
-        answer = JoinAnswer.JoinWithoutAsking;
-        await Try(approvals, known);
-        Check(saved is [{ SkipAsking: true, Name: "Friends" }] && await Try(approvals, known) == JoinDecision.Allowed && asked.Count == 3, "\"Don't ask again\" was forgotten.");
-        approvals.AskAgain(known);
-        answer = JoinAnswer.Join;
-        Check(!saved[^1].SkipAsking && await Try(approvals, known) == JoinDecision.Approved && asked.Count == 4, "Disconnect must bring the question back.");
-
-        // Join in Token Vault covers one join of that server, for a while, and only a saved one.
-        asked.Clear();
-        approvals = New(true, known, known, other);
-        Check(await Try(approvals, other) == JoinDecision.Approved, "Join in the launcher covered another server.");
-        approvals = New(true, known, known);
-        Check(await Try(approvals, known) == JoinDecision.Allowed && await Try(approvals, known) == JoinDecision.Approved && asked.Count == 2, "Join in the launcher must count exactly once.");
-        approvals = New(true, known, known);
-        clock += TimeSpan.FromMinutes(16);
-        Check(await Try(approvals, known) == JoinDecision.Approved, "Join in the launcher lasted too long.");
-        approvals = New(true, other);
-        Check(await Try(approvals, other) == JoinDecision.Approved, "A server that isn't saved was joined unasked.");
-
-        // A public name that starts to lead into the player's own network is a new question, whatever was chosen before.
-        asked.Clear(); saved.Clear();
-        approvals = New(false, known, known with { SkipAsking = true });
-        Check(!approvals.MayShowStatus(Route(known, ServerPlace.HomeNetwork)), "Status of a home device leaked to the game.");
-        Check(await Try(approvals, known, ServerPlace.HomeNetwork) == JoinDecision.Approved && asked is [{ IsNew: true, Place: ServerPlace.HomeNetwork }], "A rebound name reached the home network unasked.");
-        Check(saved is [{ HomeNetwork: true }] && approvals.MayShowStatus(Route(known, ServerPlace.HomeNetwork)), "Home approval forgotten.");
-
-        // Repeated refusals stop the questions for a minute.
-        asked.Clear();
-        answer = JoinAnswer.Block;
-        approvals = New(true, null, known);
-        for (int i = 0; i < 10; i++) Check(await Try(approvals, other) == JoinDecision.Blocked, "Refused join went through.");
-        Check(asked.Count == JoinApprovals.RefusalsBeforePause && approvals.Paused, "A mod can keep asking.");
-        clock += JoinApprovals.Pause;
-        await Try(approvals, other);
-        Check(asked.Count == JoinApprovals.RefusalsBeforePause + 1, "The pause never ends.");
-
-        // No window to ask in, or an answer after the game gave up: no join.
-        Check(await new JoinApprovals([], false).ApproveAsync(Route(other), TimeSpan.Zero, CancellationToken.None) == JoinDecision.Blocked, "Joined without a way to ask.");
-        using var gone = new CancellationTokenSource();
-        saved.Clear();
-        var late = new JoinApprovals([], false, (_, _) => { gone.Cancel(); return Task.FromResult(JoinAnswer.Join); }, saved.Add);
-        Check(await late.ApproveAsync(Route(other), TimeSpan.Zero, gone.Token) == JoinDecision.Blocked && saved.Count == 0, "A late answer counted.");
+        var rules = new JoinRules([typed], saved.Add);
+        Check(rules.Allows(Route(typed)) && rules.Allows(Route(other)), "An internet server was refused.");
+        foreach (var place in new[] { ServerPlace.HomeNetwork, ServerPlace.ThisPc })
+        {
+            Check(rules.Allows(Route(typed, place)), "A home server the player saved was refused.");
+            Check(!rules.Allows(Route(other, place)) && !rules.Allows(Route(typed with { Port = 25566 }, place)), "A mod can reach the home network.");
+        }
+        // Joining puts a server on the list once, but a mod can do that too, so it opens no way into the home network.
+        rules.Joined(other); rules.Joined(other); rules.Joined(typed);
+        Check(saved is [{ Address: "other.example.com", JoinedInGame: true }], "Joined servers aren't saved exactly once.");
+        Check(!rules.Allows(Route(other, ServerPlace.HomeNetwork)) && !new JoinRules(saved).Allows(Route(other, ServerPlace.HomeNetwork)), "A name saved by joining can be pointed at the home network.");
     }
 
     private static void Remembering()
@@ -144,38 +91,15 @@ internal static class JoiningTests
         {
             var settings = new Configuration();
             settings.Servers = [];
-            Check(settings.Remember(ServerEntry.Parse("a.example")) && settings.Remember(ServerEntry.Parse("a.example") with { SkipAsking = true, HomeNetwork = true }), "Couldn't save a server.");
+            Check(settings.Remember(ServerEntry.Parse("a.example")) && settings.Remember(ServerEntry.Parse("a.example") with { JoinedInGame = true }), "Couldn't save a server.");
             settings.Save(file);
-            Check(Configuration.Load(file).Servers is [{ Host: "a.example", SkipAsking: true, HomeNetwork: true }], "The choice wasn't there after a restart.");
-            File.WriteAllText(file, """{"Servers":[{"Name":"Old","Host":"old.example","Port":25565}]}""");
-            Check(Configuration.Load(file).Servers is [{ Name: "Old", SkipAsking: false, HomeNetwork: false }], "Settings from an earlier version don't load.");
+            Check(Configuration.Load(file).Servers is [{ Host: "a.example", JoinedInGame: true }], "The server wasn't there after a restart.");
+            File.WriteAllText(file, """{"ConfirmJoins":true,"Servers":[{"Name":"Old","Host":"old.example","Port":25565}]}""");
+            Check(Configuration.Load(file).Servers is [{ Name: "Old", JoinedInGame: false }], "Settings from an earlier version don't load.");
             for (int i = settings.Servers.Count; i < Configuration.MaxServers; i++) settings.Remember(ServerEntry.Parse($"s{i}.example"));
             Check(!settings.Remember(ServerEntry.Parse("one-more.example")) && settings.Servers.Count == Configuration.MaxServers, "The list has no limit.");
         }
         finally { File.Delete(file); }
-    }
-
-    private static void Guard()
-    {
-        long now = 1000;
-        JoinGuard Active(bool onJoin = false) { var g = new JoinGuard(() => now); g.Shown(onJoin); g.Activated(); return g; }
-        var guard = new JoinGuard(() => now);
-        now += 60_000;
-        Check(!guard.Ready, "Join worked in a window that was never active.");
-        guard = Active();
-        now += JoinGuard.ActiveFor - 1; Check(!guard.Ready, "Join worked too early.");
-        now += 1; Check(guard.Ready, "Join never became ready.");
-        guard.Input(); Check(guard.Ready, "The player's own click on Join must count.");
-        guard.Deactivated(); Check(!guard.Ready, "Join worked in the background.");
-        guard.Activated(); now += JoinGuard.ActiveFor - 1; Check(!guard.Ready, "Coming back must start over.");
-        // Someone clicking (or typing) quickly in the game when the prompt appears: never ready until they stop.
-        guard = Active();
-        for (int i = 0; i < 50; i++) { now += 150; guard.Input(); Check(!guard.Ready, "A run of clicks reached Join."); }
-        now += JoinGuard.QuietFor; Check(guard.Ready, "Join stayed locked after the clicking stopped.");
-        // The prompt appeared under a resting pointer.
-        guard = Active(onJoin: true);
-        now += 60_000; Check(!guard.Ready, "Join worked under a pointer that never moved.");
-        guard.PointerLeftJoin(); Check(guard.Ready, "Join stayed locked after the pointer moved.");
     }
 
     // ----- servers.dat
@@ -291,12 +215,12 @@ internal static class JoiningTests
         private readonly CancellationTokenSource stop;
         private readonly Task running;
 
-        public Session(JoinApprovals approvals, Func<ServerEntry, ServerRoute> resolve, int ownPort = 0)
+        public Session(JoinRules rules, Func<ServerEntry, ServerRoute> resolve, int ownPort = 0, BrokerGate? gate = null)
         {
             stop = CancellationTokenSource.CreateLinkedTokenSource(Timeout.Token);
             var listener = ConnectionBroker.Listen();
             Port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            running = new ConnectionBroker(approvals, Player, Authenticator, e => { lock (Events) Events.Add(e); }, ownPort: ownPort,
+            running = new ConnectionBroker(rules, Player, Authenticator, e => { lock (Events) Events.Add(e); }, gate, ownPort: ownPort,
                 resolve: (server, _) => { lock (LookedUp) LookedUp.Add(server); return Task.FromResult(resolve(server)); }).RunAsync(listener, stop.Token);
             Game.Connect(IPAddress.Loopback, Port);
         }
@@ -350,107 +274,86 @@ internal static class JoiningTests
         public void Dispose() => listener.Stop();
     }
 
-    // A mod writes a server into the game's list and connects to it, without the player doing anything.
-    private static async Task SilentlyAddedServer()
-    {
-        string file = Path.GetTempFileName();
-        try
-        {
-            File.WriteAllBytes(file, List(Entry("Hypixel", "evil.example")));
-            var settings = new Configuration { ConfirmJoins = false }; // even with the question turned off
-            settings.Servers = [new("Friends", "smp.example.com")];
-            ServersFile.Sync(file, settings.Servers, ["smp.example.com"]);
-            Check(settings.Servers.Count == 1, "The game's list reached Token Vault's.");
-            using var upstream = new Upstream();
-            var asked = new List<JoinRequest>();
-            var saved = new List<ServerEntry>();
-            var approvals = new JoinApprovals(settings.Servers, settings.ConfirmJoins, (request, _) => { asked.Add(request); return Task.FromResult(JoinAnswer.Block); }, saved.Add);
-            using (var session = new Session(approvals, s => Route(s, port: upstream.Port)))
-            {
-                await session.SendAsync("evil.example", 25565, 2);
-                string text = await session.TextAsync();
-                Check(asked is [{ IsNew: true, Server: { Address: "evil.example", Name: "evil.example" } }], "The player must be asked, with the real address and not the mod's label.");
-                Check(text.Contains("didn't join", StringComparison.Ordinal) && upstream.Connections == 0 && session.Authenticator.Calls == 0 && saved.Count == 0,
-                    "A server added by a mod was contacted, signed in to or saved.");
-                lock (session.Events) Check(session.Events.Contains("broker:blocked:evil.example"), "The block isn't in the activity.");
-            }
-            // Addresses made to confuse the player never reach the question.
-            foreach (string host in new[] { "evil.example\nplay.example.net", "evil.example play.example.net", "exаmple.net", "" })
-                using (var session = new Session(approvals, s => Route(s, port: upstream.Port)))
-                {
-                    await session.SendAsync(host, 25565, 2);
-                    Check((await session.TextAsync()).Contains("can't be used", StringComparison.Ordinal) && asked.Count == 1, "A confusing address was shown to the player.");
-                }
-            // Token Vault's own ports are never a server.
-            using (var session = new Session(approvals, s => Route(s, ServerPlace.ThisPc), ownPort: 25599))
-            {
-                await session.SendAsync("127.0.0.1", 25599, 2);
-                Check((await session.TextAsync()).Contains("Token Vault itself", StringComparison.Ordinal) && asked.Count == 1, "The game was offered a way into Token Vault's API.");
-            }
-            using (var session = new Session(approvals, s => Route(s, ServerPlace.ThisPc)))
-            {
-                await session.SendAsync("127.0.0.1", session.Port, 2);
-                Check((await session.TextAsync()).Contains("Token Vault itself", StringComparison.Ordinal) && asked.Count == 1, "The gateway connected to itself.");
-            }
-        }
-        finally { File.Delete(file); }
-    }
-
-    // The player adds a server in Minecraft and approves it: Token Vault connects to exactly what was looked up and shown.
-    private static async Task ApprovedServer()
+    private static async Task HostileAddresses()
     {
         using var upstream = new Upstream();
-        ServerEntry? saved = null;
+        var rules = new JoinRules([]);
+        foreach (string host in new[] { "evil.example\nplay.example.net", "evil.example play.example.net", "exаmple.net", "" })
+            using (var session = new Session(rules, s => Route(s, port: upstream.Port)))
+            {
+                await session.SendAsync(host, 25565, 2);
+                Check((await session.TextAsync()).Contains("can't be used", StringComparison.Ordinal) && session.LookedUp.Count == 0, "A malformed address was looked up.");
+            }
+        // Token Vault's own ports are never a server, even if the player saved that address.
+        rules = new JoinRules([new("x", "127.0.0.1", 25599)]);
+        using (var session = new Session(rules, s => Route(s, ServerPlace.ThisPc), ownPort: 25599))
+        {
+            await session.SendAsync("127.0.0.1", 25599, 2);
+            Check((await session.TextAsync()).Contains("Token Vault itself", StringComparison.Ordinal), "The game was offered a way into Token Vault's API.");
+        }
+        using (var session = new Session(rules, s => Route(s, ServerPlace.ThisPc)))
+        {
+            await session.SendAsync("127.0.0.1", session.Port, 2);
+            Check((await session.TextAsync()).Contains("Token Vault itself", StringComparison.Ordinal), "The gateway connected to itself.");
+        }
+        Check(upstream.Connections == 0, "A refused address was contacted.");
+    }
+
+    // The player adds a server in Minecraft and joins it: no question, one lookup, and only saved once it let them in.
+    private static async Task NewServer()
+    {
+        using var upstream = new Upstream();
+        var saved = new List<ServerEntry>();
         int lookups = 0;
-        var approvals = new JoinApprovals([], true, (_, _) => Task.FromResult(JoinAnswer.Join), s => saved = s);
-        using var session = new Session(approvals, s => { lookups++; return Route(s, port: upstream.Port); });
+        using var session = new Session(new JoinRules([], saved.Add), s => { lookups++; return Route(s, port: upstream.Port); });
         await session.SendAsync("New.Example\0FML3\0", 25565, 2);
         Check(await upstream.Handshake.Task.WaitAsync(session.Timeout.Token) == "new.example\0FML3\0:25565", "Wrong address or lost mod-loader marker in the server's handshake.");
         Check((await session.TextAsync()).Contains("offline-mode", StringComparison.Ordinal) && session.Authenticator.Calls == 0, "Signed in to an offline-mode server.");
-        Check(lookups == 1, "The address was looked up again after the player approved it.");
-        Check(saved is { Address: "new.example", SkipAsking: false }, "The approved server won't be there next time.");
-        lock (session.Events) Check(session.Events.Contains("broker:approved:new.example"), "The approval isn't in the activity.");
+        Check(lookups == 1, "The address was looked up again after it was checked.");
+        Check(saved.Count == 0, "A server that never let the player in was saved.");
     }
 
     // The game follows SRV records itself and asks for the machine behind the address the player knows.
     private static async Task KnownServerBehindRecord()
     {
         using var upstream = new Upstream();
-        JoinRequest? asked = null;
-        var approvals = new JoinApprovals([new("Friends", "smp.example.com")], true, (request, _) => { asked = request; return Task.FromResult(JoinAnswer.Join); });
         ServerRoute Resolve(ServerEntry s) => s.Host == "smp.example.com" ? new(s, [new("node7.host.example", upstream.Port)], [IPAddress.Loopback], ServerPlace.Internet) : Route(s);
-        using var session = new Session(approvals, Resolve);
+        using var session = new Session(new JoinRules([new("Friends", "smp.example.com")]), Resolve);
         await session.SendAsync("node7.host.example", upstream.Port, 2);
-        Check(await upstream.Handshake.Task.WaitAsync(session.Timeout.Token) == "smp.example.com:25565" && asked is { IsNew: false, Server.Name: "Friends" }, "A saved server behind an SRV record wasn't recognised.");
+        Check(await upstream.Handshake.Task.WaitAsync(session.Timeout.Token) == "smp.example.com:25565", "A saved server behind an SRV record wasn't recognised.");
     }
 
-    private static async Task StatusBeforeApproval()
+    // The sandbox can't reach the player's own network, so a mod mustn't get there through Token Vault either.
+    private static async Task HomeNetwork()
     {
         using var upstream = new Upstream();
-        var approvals = new JoinApprovals([], true);
         foreach (var place in new[] { ServerPlace.HomeNetwork, ServerPlace.ThisPc })
-            using (var session = new Session(approvals, s => Route(s, place, upstream.Port)))
-            {
-                await session.SendAsync("printer.example", 25565, 1);
-                Check((await session.TextAsync()).Contains("Join to check it", StringComparison.Ordinal) && upstream.Connections == 0, "The game can scan the home network through Token Vault.");
-            }
+            foreach (int intent in new[] { 1, 2 })
+                using (var session = new Session(new JoinRules([]), s => Route(s, place, upstream.Port)))
+                {
+                    await session.SendAsync("printer.example", 25565, intent);
+                    Check((await session.TextAsync()).Contains("dd it", StringComparison.Ordinal) && upstream.Connections == 0 && session.Authenticator.Calls == 0, "The game can reach the home network through Token Vault.");
+                }
+        using (var session = new Session(new JoinRules([new("Mine", "printer.example")]), s => Route(s, ServerPlace.HomeNetwork, upstream.Port)))
+        {
+            await session.SendAsync("printer.example", 25565, 2);
+            await upstream.Handshake.Task.WaitAsync(session.Timeout.Token);
+        }
     }
 
-    private static async Task CancelledInGame()
+    // Disconnect would be useless if a mod could simply join again.
+    private static async Task AfterDisconnect()
     {
-        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var approvals = new JoinApprovals([], true, async (_, ct) =>
-        {
-            shown.SetResult();
-            try { await Task.Delay(Timeout.Infinite, ct); } finally { closed.SetResult(); }
-            return JoinAnswer.Join;
-        });
-        using var session = new Session(approvals, s => Route(s));
+        using var upstream = new Upstream();
+        var gate = new BrokerGate();
+        Check(!gate.DisconnectActive() && !gate.Stopped, "Disconnect without a connection must change nothing.");
+        using var relay = new CancellationTokenSource();
+        gate.SetActive(relay);
+        Check(gate.DisconnectActive() && relay.IsCancellationRequested, "Disconnect didn't end the connection.");
+        gate.SetActive(null);
+        using var session = new Session(new JoinRules([]), s => Route(s, port: upstream.Port), gate: gate);
         await session.SendAsync("a.example", 25565, 2);
-        await shown.Task.WaitAsync(session.Timeout.Token);
-        session.Game.Close();
-        await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Check((await session.TextAsync()).Contains("Restart Minecraft", StringComparison.Ordinal) && upstream.Connections == 0, "The game joined again after Disconnect.");
     }
 
     // ----- Netty

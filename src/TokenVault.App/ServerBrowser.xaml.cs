@@ -60,12 +60,13 @@ public partial class ServerBrowser : UserControl
         try
         {
             var entry = ServerEntry.Parse(ServerAddress.Text);
-            if (settings.Servers.Exists(entry.SameAddress))
+            // Typing in one the game joined makes it the player's own choice (see JoinRules).
+            if (settings.Servers.Exists(s => s.SameAddress(entry) && !s.JoinedInGame))
             {
                 ShowError("This server is already on your list.");
                 return;
             }
-            if (SaveList([.. settings.Servers, entry]))
+            if (SaveList([.. settings.Servers.Where(s => !s.SameAddress(entry)), entry]))
             {
                 ServerAddress.Clear();
                 Status?.Invoke($"Added {entry.Host}");
@@ -79,14 +80,6 @@ public partial class ServerBrowser : UserControl
         if (settings is null || sender is not Button { Tag: ServerEntry entry }) return;
         var next = settings.Servers.ToList();
         if (next.Remove(entry) && SaveList(next)) Status?.Invoke($"Removed {entry.Host}");
-    }
-
-    // Undoes "Don't ask again for this server".
-    private void AskAgain_Click(object sender, RoutedEventArgs e)
-    {
-        if (settings is null || sender is not Button { Tag: ServerEntry entry }) return;
-        if (SaveList(settings.Servers.Select(s => s == entry ? s with { SkipAsking = false } : s).ToList()))
-            Status?.Invoke(settings.ConfirmJoins ? $"Token Vault will ask before joining {entry.Address}" : "Turn on \"Ask me before joining a server\" in Settings to be asked every time");
     }
 
     private void CopyAddress_Click(object sender, RoutedEventArgs e)
