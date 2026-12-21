@@ -12,6 +12,10 @@ public static class Win {
 }
 '@
 New-Item -ItemType Directory -Force $OutDir | Out-Null
+# Setup makes Windows re-check permissions across the whole drive the games are on. The runner's C: takes many minutes, so
+# use its nearly empty D: instead when there is one.
+$gameRoot = if (Test-Path 'D:\') { 'D:\TokenVault' } else { "$env:SystemDrive\TokenVault" }
+$env:TOKENVAULT_GAME_ROOT = $gameRoot
 $crashLog = Join-Path $env:LOCALAPPDATA 'TokenVault\Data\crash.log'
 $failures = [System.Collections.Generic.List[string]]::new()
 $A = [System.Windows.Automation.AutomationElement]
@@ -117,7 +121,7 @@ function Add-SampleLibrary {
         $entry = [ordered]@{ Id = $id; Name = $s.Name; Folder = ''; Pinned = $s.Pinned; Source = 'New'; MinecraftVersion = $list[0].MinecraftVersion; Loader = $s.Loader; Missing = @() }
         if ($s.Hours) { $entry.LastPlayed = $now.AddHours(-$s.Hours).ToString('o') }
         $list.Add([pscustomobject]$entry)
-        $mods = Join-Path "$env:SystemDrive\TokenVault\Instances" "$id\mods"
+        $mods = Join-Path $gameRoot "Instances\$id\mods"
         New-Item -ItemType Directory -Force $mods | Out-Null
         for ($n = 1; $n -le $s.Mods; $n++) {
             $zip = [System.IO.Compression.ZipFile]::Open((Join-Path $mods "sample-$n.jar"), 'Create')
@@ -165,7 +169,7 @@ Set-Content (Join-Path $env:LOCALAPPDATA 'TokenVault\Data\vault.bin') 'screensho
 Start-App
 Step 'home'       { Start-Sleep -Seconds 2; Save-Shot '15-home' }
 Step 'open'       { Invoke-Control 'Open Create workshop'; Save-Shot '16-opened-from-home' }
-Step 'setup done' { if (-not (Test-Path "$env:SystemDrive\TokenVault\Run")) { throw 'The game folders were not created.' } }
+Step 'setup done' { if (-not (Test-Path "$gameRoot\Run")) { throw 'The game folders were not created.' } }
 Step 'back'       { Invoke-Control 'Home'; [void](Find-Control 'Open Create workshop') }
 Stop-App
 
