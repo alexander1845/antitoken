@@ -75,6 +75,50 @@ function Set-Text([string]$Name, [string]$Text, [int]$Wait = 1500) {
     Start-Sleep -Milliseconds $Wait
 }
 
+function Get-Instances { @(Get-Content (Join-Path $env:LOCALAPPDATA 'TokenVault\Data\instances.json') -Raw | ConvertFrom-Json) }
+
+function Set-Setting([hashtable]$Values) {
+    $config = Join-Path $env:LOCALAPPDATA 'TokenVault\Data\config.json'
+    $json = Get-Content $config -Raw | ConvertFrom-Json
+    foreach ($key in $Values.Keys) { $json | Add-Member -NotePropertyName $key -NotePropertyValue $Values[$key] -Force }
+    $json | ConvertTo-Json -Depth 10 | Set-Content $config -Encoding utf8
+}
+
+function Stop-App {
+    $script:proc.Refresh()
+    if ($script:proc.HasExited) { Show-Crash; throw "Token Vault exited during the run (code $($script:proc.ExitCode))." }
+    Stop-Process -Id $script:proc.Id -Force
+    Start-Sleep -Seconds 2
+}
+
+# A library like a regular player's: a few instances, played at different times, with small harmless mods in them.
+function Add-SampleLibrary {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $now = [DateTimeOffset]::UtcNow
+    $samples = @(
+        @{ Name = 'Survival with friends'; Loader = 'fabric'; Hours = 3; Mods = 14; Pinned = $true }
+        @{ Name = 'Create workshop'; Loader = 'neoforge'; Hours = 30; Mods = 23; Pinned = $false }
+        @{ Name = 'Plain vanilla'; Loader = 'vanilla'; Hours = 200; Mods = 0; Pinned = $false }
+        @{ Name = 'Mod testing'; Loader = 'quilt'; Hours = 0; Mods = 5; Pinned = $false })
+    $list = [System.Collections.Generic.List[object]]::new()
+    Get-Instances | ForEach-Object { $list.Add($_) }
+    foreach ($s in $samples) {
+        $id = [Guid]::NewGuid().ToString('N')
+        $entry = [ordered]@{ Id = $id; Name = $s.Name; Folder = ''; Pinned = $s.Pinned; Source = 'New'; MinecraftVersion = $list[0].MinecraftVersion; Loader = $s.Loader; Missing = @() }
+        if ($s.Hours) { $entry.LastPlayed = $now.AddHours(-$s.Hours).ToString('o') }
+        $list.Add([pscustomobject]$entry)
+        $mods = Join-Path "$env:SystemDrive\TokenVault\Instances" "$id\mods"
+        New-Item -ItemType Directory -Force $mods | Out-Null
+        for ($n = 1; $n -le $s.Mods; $n++) {
+            $zip = [System.IO.Compression.ZipFile]::Open((Join-Path $mods "sample-$n.jar"), 'Create')
+            $writer = New-Object System.IO.StreamWriter ($zip.CreateEntry('fabric.mod.json').Open())
+            $writer.Write("{`"schemaVersion`":1,`"id`":`"sample$n`",`"version`":`"1.0.0`",`"name`":`"Sample $n`"}")
+            $writer.Dispose(); $zip.Dispose()
+        }
+    }
+    ConvertTo-Json -InputObject $list.ToArray() -Depth 10 | Set-Content (Join-Path $env:LOCALAPPDATA 'TokenVault\Data\instances.json') -Encoding utf8
+}
+
 function Step([string]$What, [scriptblock]$Action) {
     try { & $Action } catch { $failures.Add("${What}: $($_.Exception.Message)"); Write-Host "::warning::${What}: $($_.Exception.Message)" }
 }
@@ -82,7 +126,8 @@ function Step([string]$What, [scriptblock]$Action) {
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme 1 -Type DWord -Force
 Start-App
 Step 'first run' { Save-Shot '01-first-run' }
-Step 'mods'      { Invoke-Control "Let's play"; Save-Shot '02-mods' }
+Step 'home'      { Invoke-Control "Let's play" -Wait 2500; Save-Shot '00-home-first' }
+Step 'mods'      { Invoke-Control "Open $((Get-Instances)[0].Name)"; Save-Shot '02-mods' }
 Step 'find mods' { Invoke-Control 'Find mods' 'RadioButton' -Wait 6000; Save-Shot '03-find-mods' }  # popular mods, from Modrinth
 Step 'search'    { Set-Text 'Search Modrinth' 'minimap' -Wait 5000; Save-Shot '04-search' }
 Step 'servers'   { Invoke-Control 'Servers' 'RadioButton'; Set-Text 'Server address' 'mc.hypixel.net' -Wait 300; Invoke-Control 'Add server' -Wait 5000; Save-Shot '05-servers' }
@@ -98,22 +143,29 @@ Step 'play'      {
     Save-Shot '08-launching'
 }
 Step 'stop'      { Invoke-Control 'Stop' -Wait 2500 }
-$proc.Refresh()
-if ($proc.HasExited) { Show-Crash; throw "Token Vault exited during the run (code $($proc.ExitCode))." }
-Stop-Process -Id $proc.Id -Force
-Start-Sleep -Seconds 2
+Stop-App
 
-# ---- Light theme (chosen in Settings), returning player
-$config = Join-Path $env:LOCALAPPDATA 'TokenVault\Data\config.json'
-$json = Get-Content $config -Raw | ConvertFrom-Json
-$json | Add-Member -NotePropertyName Theme -NotePropertyValue 'light' -Force
-$json | ConvertTo-Json -Depth 10 | Set-Content $config -Encoding utf8
+# ---- A returning player with a few instances
+Add-SampleLibrary
 Start-App
-Step 'mods-light'       { Save-Shot '09-mods-light' }
+Step 'home'       { Start-Sleep -Seconds 2; Save-Shot '15-home' }
+Step 'open'       { Invoke-Control 'Open Create workshop'; Save-Shot '16-opened-from-home' }
+Step 'back'       { Invoke-Control 'Home'; [void](Find-Control 'Open Create workshop') }
+Stop-App
+
+# ---- The same in the smallest window
+Set-Setting @{ WindowWidth = 860; WindowHeight = 600; WindowMaximized = $false }
+Start-App
+Step 'home-small' { Start-Sleep -Seconds 2; Save-Shot '17-home-small' }
+Stop-App
+
+# ---- Light theme (chosen in Settings)
+Set-Setting @{ Theme = 'light'; WindowWidth = 0; WindowHeight = 0 }
+Start-App
+Step 'home-light'       { Start-Sleep -Seconds 2; Save-Shot '18-home-light' }
+Step 'mods-light'       { Invoke-Control 'Open Survival with friends' -Wait 3000; Save-Shot '09-mods-light' }
 Step 'find-mods-light'  { Invoke-Control 'Find mods' 'RadioButton' -Wait 6000; Save-Shot '10-find-mods-light' }
 Step 'protection-light' { Invoke-Control 'Settings'; Save-Shot '11-protection-light' }
-$proc.Refresh()
-if ($proc.HasExited) { Show-Crash; throw "Token Vault exited during the dark-theme run (code $($proc.ExitCode))." }
-Stop-Process -Id $proc.Id -Force
+Stop-App
 
 if ($failures.Count -gt 0) { Write-Host "Steps that didn't work:"; $failures | ForEach-Object { Write-Host "  $_" } }

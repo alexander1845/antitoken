@@ -483,6 +483,35 @@
       </Style.Triggers>
     </Style>
 
+    <!-- A page in the sidebar, highlighted like a selected instance while its Tag is "home". -->
+    <Style x:Key="NavItem" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Row" Background="Transparent" CornerRadius="10" Height="44">
+              <Grid>
+                <ContentPresenter Margin="21,0,13,0" VerticalAlignment="Center"/>
+                <Rectangle x:Name="Marker" Width="3" Height="24" HorizontalAlignment="Left" Fill="{DynamicResource Accent}"
+                           RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="Tag" Value="home">
+                <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentTint}"/>
+                <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
+                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="InstanceRow" TargetType="ListBoxItem">
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
@@ -499,11 +528,16 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-              <Trigger Property="IsSelected" Value="True">
+              <!-- Not while the home page is showing (Tag "home" on the list). -->
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                  <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True"/>
+                  <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="{x:Null}"/>
+                </MultiDataTrigger.Conditions>
                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentTint}"/>
                 <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
                 <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
-              </Trigger>
+              </MultiDataTrigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

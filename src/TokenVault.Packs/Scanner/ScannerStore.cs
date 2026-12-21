@@ -60,6 +60,9 @@ public sealed class BaselineEntry
     public string? ModVersion { get; set; }
 }
 
+// Waiting: new or changed since the last check. Warnings: kept by the player although something was found.
+public sealed record ModCheckSummary(int Mods, int Waiting, int Warnings, string? WarnedInstance);
+
 public static class ModBaseline
 {
     private static string File(string instanceId)
@@ -97,6 +100,33 @@ public static class ModBaseline
             };
         }
         Save(id, entries);
+    }
+
+    // How many installed mods have been checked, for the home page. Reads file names and sizes only.
+    public static ModCheckSummary Summarize(IEnumerable<Instance> instances)
+    {
+        int mods = 0, waiting = 0, warnings = 0;
+        string? warned = null;
+        var trusted = ModTrust.Load();
+        foreach (var instance in instances)
+        {
+            try
+            {
+                var folder = new DirectoryInfo(instance.ModsDirectory);
+                if (!folder.Exists || (folder.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                var entries = Load(instance.Id);
+                foreach (var file in folder.EnumerateFiles().Where(f => PackImporter.IsModFile(f.Name)))
+                {
+                    mods++;
+                    if (!entries.TryGetValue(ActiveName(file.Name), out var entry) || entry.Size != file.Length) { waiting++; continue; }
+                    if (entry.Verdict is not (Verdict.Malware or Verdict.Dangerous or Verdict.Suspicious or Verdict.Unreadable) || trusted.Contains(entry.Sha512)) continue;
+                    warnings++;
+                    warned ??= instance.Id;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UserVisibleException) { }
+        }
+        return new(mods, waiting, warnings, warned);
     }
 
     internal static string ActiveName(string path)

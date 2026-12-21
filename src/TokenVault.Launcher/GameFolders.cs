@@ -30,12 +30,13 @@ public static class GameFolders
         var info = new DirectoryInfo(root);
         if (!info.Exists)
         {
-            info.Create();
+            // The folder is born with these permissions. Creating it first and restricting it afterwards fails for a
+            // standard account: in the drive root it inherits "Modify", which doesn't include setting the owner.
             var acl = new DirectorySecurity();
             acl.SetOwner(user);
             acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
             AddOwnRules(acl, user);
-            info.SetAccessControl(acl);
+            info.Create(acl);
             // Low integrity label, inherited by everything inside. The sandbox runs at low integrity and Windows blocks it
             // from writing medium-integrity files even where folder permissions allow it. The label grants nothing by
             // itself: the permissions above still keep every other account and sandbox out. Labelling the folder while

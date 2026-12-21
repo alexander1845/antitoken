@@ -41,7 +41,7 @@ public partial class MainWindow
 
     private void ShowScanTab(ScanReport report)
     {
-        TabScan.IsChecked = true;
+        OpenTab(TabScan);
         Scanner.ShowReport(report);
     }
 

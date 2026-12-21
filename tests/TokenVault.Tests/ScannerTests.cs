@@ -301,7 +301,12 @@ internal static class ScannerTests
             Check(fa.Change == FileChange.Changed && Has(fa, "changed") && !fa.Remembered, "A rewritten mod wasn't reported as changed.");
             Check(fb.Change == FileChange.New && fb.Verdict == Verdict.Dangerous && changed.Changed == 2, "A new dangerous mod wasn't reported.");
 
+            Check(ModBaseline.Summarize([instance]) is { Mods: 2, Waiting: 2, Warnings: 0 }, "New and changed mods must count as not checked yet.");
             ModBaseline.Accept(changed, includeFlagged: false);
+            Check(ModBaseline.Summarize([instance]) is { Mods: 2, Waiting: 1, Warnings: 0 }, "A checked mod still counts as waiting.");
+            ModBaseline.Accept(changed, includeFlagged: true);
+            Check(ModBaseline.Summarize([instance]) is { Mods: 2, Waiting: 0, Warnings: 1 } s && s.WarnedInstance == instance.Id, "A kept mod with a warning wasn't counted.");
+            ModBaseline.Save(instance.Id, ModBaseline.Load(instance.Id).Where(e => e.Key != "b.jar").ToDictionary(e => e.Key, e => e.Value));
             var after = ModBaseline.Load(instance.Id);
             Check(after.ContainsKey("a.jar") && !after.ContainsKey("b.jar"), "Accepting a scan must skip flagged files unless asked.");
 

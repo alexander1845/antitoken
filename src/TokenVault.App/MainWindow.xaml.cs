@@ -43,6 +43,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ConnectHome();
         Sharing.BusyChanged += SetBusy;
         Sharing.SaveLibrary += () => InstanceStore.Save(instances);
         Sharing.Instances = () => instances;
@@ -50,8 +51,8 @@ public partial class MainWindow : Window
         Sharing.LookUpOnline = () => settings.ScanWithModrinth;
         Sharing.Status += text => Status(text);
         Sharing.LiveChanged += live => ShareDot.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
-        Sharing.ModsRequested += () => TabMods.IsChecked = true;
-        Sharing.PlayRequested += () => { TabMods.IsChecked = true; _ = StartGameAsync(null); };
+        Sharing.ModsRequested += () => OpenTab(TabMods);
+        Sharing.PlayRequested += () => { OpenTab(TabMods); _ = StartGameAsync(null); };
         Closed += (_, _) => Sharing.Shutdown();
         ActivityTab.Checked += (_, _) => { unseenBlocks = 0; RefreshSecurity(); };
         // Never open larger than the screen (small laptops, 1024x768): the title bar and window buttons must stay reachable.
@@ -78,7 +79,7 @@ public partial class MainWindow : Window
             DropTarget.Visibility = Visibility.Collapsed;
             if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
             e.Handled = true;
-            if (TabScan.IsChecked == true) { if (Workspace.IsEnabled) await Scanner.ScanPathsAsync(files); }
+            if (!home && TabScan.IsChecked == true) { if (Workspace.IsEnabled) await Scanner.ScanPathsAsync(files); }
             else if (!busy && Workspace.IsEnabled) await ImportAsync(files);
         };
         ServersView.CountChanged += count => ServerCount.Text = count == 0 ? "" : "  " + count;
@@ -113,7 +114,7 @@ public partial class MainWindow : Window
             if (Environment.ProcessPath is { } exe) try { Updater.CleanUp(exe); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             try { JavaLauncher.CleanStaleRuns(); } catch (IOException) { }
             try { sandbox = GameSandbox.Open(); } catch (Exception ex) { Log("Sandbox: " + Describe(ex)); }
-            GameFolders.Ensure(sandbox?.Sid, Log); // also moves instances from older builds
+            PrepareFolders();
         }
         catch (Exception ex) { Error(ex); }
         LoadScannerSettings();
@@ -122,6 +123,7 @@ public partial class MainWindow : Window
         RefreshSecurity();
         RefreshAccount();
         SetBusy(false);
+        _ = LoadActivityAsync();
         if (!settings.OnboardingCompleted) ShowOnboarding();
         _ = AfterStartAsync();
     }
@@ -157,22 +159,13 @@ public partial class MainWindow : Window
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
-        ModsView.Visibility = TabMods.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        FindView.Visibility = TabFind.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        ServersView.Visibility = TabServers.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        Sharing.Visibility = TabPacks.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        Scanner.Visibility = TabScan.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        if (TabScan.IsChecked == true)
-        {
-            ScanDot.Visibility = Visibility.Collapsed;
-            Scanner.Refresh();
-        }
-        if (TabFind.IsChecked == true && ModrinthList.ItemsSource is null && search is null) _ = SearchModrinthAsync();
+        home = false;
+        UpdateViews();
     }
 
     private void SharePack_Click(object sender, RoutedEventArgs e)
     {
-        TabPacks.IsChecked = true;
+        OpenTab(TabPacks);
         Sharing.ShowSend();
     }
 
@@ -180,7 +173,7 @@ public partial class MainWindow : Window
 
     private void EnterFriendCode(string? code = null)
     {
-        TabPacks.IsChecked = true;
+        OpenTab(TabPacks);
         Sharing.ShowReceive(code);
     }
 
@@ -213,7 +206,7 @@ public partial class MainWindow : Window
     {
         if (sender == EmptyFindButton && ModFilter.Text.Trim().Length > 0)
             ModSearch.Text = ModFilter.Text.Trim();
-        TabFind.IsChecked = true;
+        OpenTab(TabFind);
         ModSearch.Focus();
     }
 
@@ -238,6 +231,8 @@ public partial class MainWindow : Window
         if (sandbox is null) { Error("The Windows sandbox is unavailable, so Token Vault won't start the game."); return; }
         using var cts = new CancellationTokenSource();
         running = cts;
+        playing = instance;
+        LeaveHome(); // the launch steps show on the instance
         SetBusy(true);
         SetPlayButton(stop: true);
         HideBanner();
@@ -245,6 +240,7 @@ public partial class MainWindow : Window
         LaunchStep(0, "Getting ready", "Checking that everything is in place.", null);
         try
         {
+            await Task.Run(PrepareFolders);
             if (sandbox.IsSetUp() == false && !await ApproveSetupAsync()) { ShowToast("Playing needs the one-time sandbox setup."); return; }
             if (!await CheckModsBeforePlayAsync(instance, cts.Token)) return;
 
@@ -279,6 +275,7 @@ public partial class MainWindow : Window
             var origin = new ConnectionOrigin();
             await using var session = await Task.Run(() => VaultSession.StartAsync(launch, account, AppPaths.AuditLog, cts.Token, Observe, ApproveJoinAsync, origin));
             liveSession = session;
+            RefreshSecurity();
             var game = sandbox;
             var started = DateTime.UtcNow;
             telemetry.Track("game_launched", new Dictionary<string, string> { ["minecraft_version"] = instance.MinecraftVersion, ["loader"] = instance.Loader });
@@ -313,6 +310,7 @@ public partial class MainWindow : Window
             launching = false;
             HideLaunch();
             running = null;
+            playing = null;
             liveSession = null;
             ConnectionBar.Visibility = Visibility.Collapsed;
             if (updateInstalled) ShowUpdate();
@@ -400,6 +398,7 @@ public partial class MainWindow : Window
                 $"•  mark {AppPaths.GameRoot} as a sandbox folder so the game can save there.\n\n" +
                 "No account is created and nothing else changes.", "Continue"))
             return false;
+        await Task.Run(PrepareFolders);
         bool ok = await sandbox.RequestSetupAsync();
         Log(ok ? "Sandbox setup approved." : "Sandbox setup was not approved.");
         RefreshSecurity();
@@ -465,7 +464,7 @@ public partial class MainWindow : Window
         if (sandbox is null) { ShowSandboxResult("Windows couldn't create the sandbox on this PC, so the game can't start. You can still look around.", good: false); return; }
         bool ok;
         OnboardingSandboxButton.IsEnabled = false;
-        try { ok = await sandbox.RequestSetupAsync(); }
+        try { await Task.Run(PrepareFolders); ok = await sandbox.RequestSetupAsync(); }
         catch (Exception ex) { ShowSandboxResult(Describe(ex), good: false); return; }
         finally { OnboardingSandboxButton.IsEnabled = true; }
         Log(ok ? "Sandbox setup approved." : "Sandbox setup was not approved.");
@@ -530,7 +529,7 @@ public partial class MainWindow : Window
         UpdateLayers();
         RefreshSecurity();
         RefreshAccount();
-        PlayButton.Focus();
+        HomeButton.Focus();
         Status(sandbox?.IsSetUp() == true && (identity is not null || File.Exists(AppPaths.RefreshCache))
             ? "You're all set. Press Play to download Minecraft and start."
             : "Press Play when you're ready. Token Vault walks you through anything that's left.");
@@ -539,13 +538,14 @@ public partial class MainWindow : Window
     // ===================== Settings drawer =====================
 
 
-    private void Drawer_Open(object sender, RoutedEventArgs e)
+    private void Drawer_Open(object sender, RoutedEventArgs e) => OpenSettings(ProtectionTab);
+
+    private void OpenSettings(RadioButton page)
     {
         if (Drawer.IsVisible) return;
         LoadSettingsPage();
         DrawerStatus.Visibility = Visibility.Collapsed;
-        if (unseenBlocks > 0 && sender == VaultChip) ActivityTab.IsChecked = true;
-        else ProtectionTab.IsChecked = true;
+        page.IsChecked = true;
         if (ActivityTab.IsChecked == true) unseenBlocks = 0;
         RefreshSecurity();
         Drawer.Visibility = Visibility.Visible;
@@ -640,6 +640,7 @@ public partial class MainWindow : Window
         SignOutButton.Visibility = name is not null || saved ? Visibility.Visible : Visibility.Collapsed;
         SignOutButton.Margin = new Thickness(SignInButton.Visibility == Visibility.Visible ? 8 : 0, 0, 0, 0);
         if (IsLoaded) RefreshSecurity();
+        Home.ShowGreeting(name);
     }
 
     // ===================== Library & import =====================
@@ -654,6 +655,7 @@ public partial class MainWindow : Window
         if (Library.SelectedItem is { } row) Library.ScrollIntoView(row);
         watcher.Track(instances);
         if (version == modsVersion) RefreshInstance(); // same selection, but its files may have changed
+        RefreshHome();
     }
 
     private void Library_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -683,7 +685,7 @@ public partial class MainWindow : Window
         Sharing.Select(instance);
         InstanceTitle.Text = instance.Name;
         ShowLandscape(instance.Id);
-        MissingPanel.Visibility = instance.Missing.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MissingPanel.Visibility = !home && instance.Missing.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         MissingTitle.Text = instance.Missing.Count == 1 ? "1 file needs downloading by hand" : $"{instance.Missing.Count} files need downloading by hand";
         MissingList.ItemsSource = instance.Missing;
 
@@ -912,6 +914,7 @@ public partial class MainWindow : Window
         InstanceStore.Save(instances);
         CloseDialog(false);
         RefreshLibrary(instance.Id);
+        OpenTab(TabMods);
         Status($"Created {name}. Press Play to install it.");
     }
 
@@ -935,7 +938,7 @@ public partial class MainWindow : Window
         if (busy) { Status("Close the game before importing"); return; }
         SetBusy(true);
         HideBanner();
-        TabMods.IsChecked = true;
+        OpenTab(TabMods);
         try
         {
             var jars = paths.Where(p => File.Exists(p) && PackImporter.IsModFile(p)).ToList();
@@ -1050,15 +1053,12 @@ public partial class MainWindow : Window
         if (settings.AllowClipboard) issues.Add("the game can read your clipboard");
         bool failed = sandbox is null;
         SecurityTitle.Text = failed ? "Sandbox unavailable" : issues.Count > 0 ? "Review protection"
-            : network == true ? "Vault ready" : "Setup required";
+            : network == false ? "Finish the sandbox setup" : "Your login is protected";
         SecuritySummary.Text = failed ? "Minecraft needs the Windows sandbox to start."
             : issues.Count > 0 ? "Protection changed. " + char.ToUpperInvariant(issues[0][0]) + issues[0][1..] + "."
-            : network == true ? "Server approvals are on and clipboard access is off." : "Approve the sandbox once before playing.";
-        string tone = failed || unseenBlocks > 0 ? "Bad" : issues.Count == 0 && network == true ? "Good" : "Warn";
-        VaultIcon.Foreground = Brush(tone);
-        VaultIcon.Text = tone == "Good" ? "\uE72E" : "\uE7BA";
-        VaultText.Text = unseenBlocks > 0 ? $"{unseenBlocks} blocked" : SecurityTitle.Text;
-        VaultHint.Text = unseenBlocks > 0 ? "Review activity" : "Protection & activity";
+            : network == false ? "Approve the sandbox once before playing." : "Mods only get a stand-in login. The real one stays in Token Vault.";
+        SecurityShield.Stroke = Brush(failed ? "Bad" : issues.Count > 0 || network == false ? "Warn" : "Good");
+        RefreshVaultStatus(network);
         ActivityList.ItemsSource = activity.ToList();
         ActivityEmpty.Visibility = activity.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearActivityButton.Visibility = activity.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -1107,23 +1107,27 @@ public partial class MainWindow : Window
 
     private async void Network_Click(object sender, RoutedEventArgs e)
     {
-        if (!busy) await ApproveSetupAsync();
+        if (busy) return;
+        try { if (await ApproveSetupAsync()) Status("Sandbox ready. You can play now."); }
+        catch (Exception ex) { Error(ex); }
     }
 
     private void ClearActivity_Click(object sender, RoutedEventArgs e)
     {
         activity.Clear();
+        settings.ActivityCleared = DateTimeOffset.UtcNow;
+        TrySaveSettings();
         RefreshSecurity();
+        RefreshHome();
     }
 
     // Join approval runs in Token Vault's own window, where the sandboxed game can't click.
     private Task<bool> ApproveJoinAsync(ServerEntry server, CancellationToken ct) =>
         Dispatcher.InvokeAsync(() => JoinPrompt.AskAsync(server, identity?.Profile.Name ?? "you", ct)).Task.Unwrap();
 
-    // Turns the vault's sanitized audit events into plain-language activity.
-    private void Observe(string message)
+    // Turns the vault's sanitized audit events, live or from its log, into plain-language activity.
+    private ActivityItem? Interpret(string message, DateTimeOffset when)
     {
-        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Observe(message)); return; }
         string[] part = message.Split(':', 3);
         string Server(string host) => settings.Servers.FirstOrDefault(s => s.Host == host)?.Name ?? host;
         // Three levels. Alert (red, counted on the shelf): something the game or another program did that the vault had
@@ -1140,12 +1144,21 @@ public partial class MainWindow : Window
             ("http", _, "join-always-denied") => new("", Brush("Warn"), "Kept a sign-in inside the vault", "The game tried to sign in by itself. That's usually a server added inside Minecraft (add it on the Servers tab instead) or a mod's online feature, which won't work. Nothing was signed in."),
             ("broker", "foreign", var host) => new("", Brush("Bad"), $"Turned away another program at {Server(host!)}", "Something that isn't Minecraft tried to use your sign-in.", Alert: true),
             ("broker", "busy", var host) => new("", Brush("Bad"), $"Turned away a second connection to {Server(host!)}", "One connection at a time. If you didn't just double-join, a mod tried to open another.", Alert: true),
-            ("http", _, var route) when route is not null && (route.StartsWith("denied", StringComparison.Ordinal) || route == "unknown-or-forbidden") =>
+            ("http", _, _) when VaultHistory.IsBlocked(message) =>
                 new("", Brush("Bad"), "Turned away an account change", "The game asked to change something on your account, like your name or skin. The vault doesn't allow that.", Alert: true),
             ("session", "started", _) => new("", Brush("Secondary"), "Game session started", "Your stand-in token was created for this session."),
             ("session", "closed", _) => new("", Brush("Secondary"), "Game session ended", "The stand-in token and local connections were closed."),
             _ => null
         };
+        return item is null ? null : item with { When = when };
+    }
+
+    private void Observe(string message)
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Observe(message)); return; }
+        string[] part = message.Split(':', 3);
+        string Server(string host) => settings.Servers.FirstOrDefault(s => s.Host == host)?.Name ?? host;
+        var item = Interpret(message, DateTimeOffset.UtcNow);
         if ((part[0], part.ElementAtOrDefault(1)) is ("broker", "connected") && part.ElementAtOrDefault(2) is { } live)
         {
             ConnectionText.Text = $"Signed in to {Server(live)} as {identity?.Profile.Name ?? "you"}. Didn't join this yourself, or something looks wrong? Disconnect.";
@@ -1392,6 +1405,7 @@ public partial class MainWindow : Window
         MoreButton.IsEnabled = RenameButton.IsEnabled = idle;
         EmptyAddButton.IsEnabled = EmptyNewButton.IsEnabled = BulkMods.IsEnabled = idle;
         Library.IsEnabled = idle;
+        Home.SetState(idle, playing, sandbox is not null);
         ModList.IsEnabled = idle;
         SignInButton.IsEnabled = idle;
         SignOutButton.IsEnabled = idle;
@@ -1460,7 +1474,8 @@ public partial class MainWindow : Window
         // Where it failed (code locations only, no data) goes to the activity log to help with bug reports.
         if (ex is not (UserVisibleException or OperationCanceledException) && ex.StackTrace is { } trace)
             Log($"Details: {ex.GetType().Name} at " + string.Join(" < ", trace.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Take(4).Select(l => l.StartsWith("at ", StringComparison.Ordinal) ? l[3..].Split(" in ")[0] : l)));
+                .Select(l => l.StartsWith("at ", StringComparison.Ordinal) ? l[3..].Split(" in ")[0] : l)
+                .Where((l, i) => i == 0 || l.StartsWith("TokenVault", StringComparison.Ordinal)).Take(5))); // what failed, and which of our code asked for it
     }
 
     private void Error(string message)
@@ -1554,7 +1569,9 @@ public sealed partial record ModRow(ModInfo Mod, string Path)
 
 public sealed record ActivityItem(string Glyph, Brush Brush, string Title, string Detail, bool Alert = false)
 {
-    public string Time { get; } = DateTime.Now.ToString("HH:mm");
+    public DateTimeOffset When { get; init; } = DateTimeOffset.Now;
+    public string Time => When.ToLocalTime() is var t && t.Date == DateTime.Now.Date ? t.ToString("HH:mm")
+        : t.ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture);
 }
 
 public sealed record Limit(string Title, string Detail);

@@ -468,6 +468,30 @@ static Task SandboxTests()
     return Task.CompletedTask;
 }
 
+// Earlier sessions are read back from the vault's log: real blocks are counted, routine requests aren't.
+static void HistoryTests()
+{
+    string path = Path.Combine(Path.GetTempPath(), "tv-history-" + Guid.NewGuid().ToString("N") + ".log");
+    var now = DateTimeOffset.UtcNow;
+    string Line(double hoursAgo, string message) => $"{now.AddHours(-hoursAgo):O} {message}\n";
+    try
+    {
+        Check(VaultHistory.Read(path, now.AddDays(-1)) is (0, 0, { Count: 0 }), "A missing log must read as empty.");
+        File.WriteAllText(path + ".previous", Line(90, "session:started") + Line(50, "session:started") + Line(49, "broker:foreign:a.example.net"));
+        File.WriteAllText(path, Line(5, "session:started") + Line(4, "http:GET:profile") + Line(3, "http:PUT:unknown-or-forbidden") +
+            Line(2, "http:POST:join-always-denied") + "garbage\nnot-a-date session:started\n" + Line(1, "broker:authenticated:a.example.net"));
+        using var writing = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read); // as during a game
+        var (sessions, blocked, recent) = VaultHistory.Read(path, now.AddHours(-60));
+        Check(sessions == 2 && blocked == 2, $"History counted {sessions} sessions and {blocked} blocks.");
+        Check(recent.Count == 6 && recent[0].Message == "broker:authenticated:a.example.net" && recent[^1].Message == "session:started", "History order or filter.");
+        Check(VaultHistory.Read(path, now.AddHours(-60), keep: 2).Recent.Count == 2, "History isn't bounded.");
+        Check(VaultHistory.Read(path, now.AddHours(-2.5)) is (0, 0, _), "Cleared activity came back.");
+        foreach (string routine in new[] { "http:GET:profile", "http:POST:join-always-denied", "broker:failed:x:y", "session:closed", "" })
+            Check(!VaultHistory.IsBlocked(routine), "Routine event counted as blocked: " + routine);
+    }
+    finally { File.Delete(path); File.Delete(path + ".previous"); }
+}
+
 // A game folder an earlier build left open to other accounts is made private in place, keeping its contents; one with a
 // link inside is refused rather than having permissions applied wherever the link points.
 static void GameFolderRepairTests()
@@ -494,6 +518,37 @@ static void GameFolderRepairTests()
             if (rule.IdentityReference == others) return true;
         return false;
     }
+
+    // A standard account only gets "Modify" on what it creates in the drive root, which doesn't include setting an owner.
+    // CI runs as administrator, so rebuild that situation: the refusal is checked first, then Token Vault's own way.
+    string drive = Path.Combine(Path.GetTempPath(), "tv-driveroot-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(drive);
+    try
+    {
+        var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var info = new DirectoryInfo(drive);
+        var acl = new System.Security.AccessControl.DirectorySecurity();
+        acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(others, System.Security.AccessControl.FileSystemRights.Modify,
+            System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+            System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+        info.SetAccessControl(acl);
+        var late = Directory.CreateDirectory(Path.Combine(drive, "late"));
+        var owned = new System.Security.AccessControl.DirectorySecurity();
+        owned.SetOwner(me);
+        bool refused = false;
+        try { late.SetAccessControl(owned); } catch (UnauthorizedAccessException) { refused = true; }
+        Check(refused, "Test setup: setting an owner afterwards should be refused here.");
+
+        string game = Path.Combine(drive, "TokenVault");
+        GameFolders.Secure(game, null);
+        var made = new DirectoryInfo(game).GetAccessControl();
+        Check(made.AreAccessRulesProtected && made.GetOwner(typeof(System.Security.Principal.SecurityIdentifier))!.Equals(me), "New game folder isn't private.");
+        File.WriteAllText(Path.Combine(game, "world.dat"), "new");
+        Check(!OthersCanReach(Path.Combine(game, "world.dat")), "Other accounts can change files in a new game folder.");
+        Check(GameSandbox.IsLowLabeled(game), "New game folder has no sandbox label.");
+    }
+    finally { try { Directory.Delete(drive, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
     string open = OpenFolder(), linked = OpenFolder(), target = Path.Combine(Path.GetTempPath(), "tv-linktarget-" + Guid.NewGuid().ToString("N"));
     try
@@ -524,6 +579,7 @@ static void GameFolderRepairTests()
 
 static Task PackTests()
 {
+    HistoryTests();
     // Launcher look: dark unless chosen otherwise; nothing but the three themes or a sane window size is accepted.
     Check(new Configuration().Theme == "dark", "Dark must be the default theme.");
     foreach (string theme in new[] { "dark", "light", "system" }) new Configuration { Theme = theme }.Validate();

@@ -7,7 +7,7 @@
 <p align="center">A Minecraft launcher for Windows that keeps your account away from the mods you run.</p>
 
 <p align="center">
-  <img src="docs/screenshots/02-mods.png" width="820" alt="Token Vault with an instance selected, its mods listed and the Play button">
+  <img src="docs/screenshots/15-home.png" width="820" alt="The home page: the last played instance, vault status and every instance as a card">
 </p>
 
 Most stolen Minecraft accounts go the same way. Someone installs a mod that looks fine, the mod reads the sign-in
@@ -30,7 +30,7 @@ Forge and NeoForge work but are less tested.
 3. One page of setup: a one-time Windows approval for the sandbox, signing in with Microsoft in your browser, and
    whether to share anonymous statistics. Skip anything; it's all under **Settings** later.
 
-After that, pick an instance on the left and press Play. Minecraft, Java and the mod loader download from Mojang
+After that you land on the home page, with all your instances in one place. Press Play on any of them. Minecraft, Java and the mod loader download from Mojang
 and the loader's own servers the first time, and every file is checked against the hash its publisher lists.
 
 To add mods, open **Find mods**: it searches Modrinth for mods that fit that instance's Minecraft version and
@@ -42,7 +42,7 @@ Add your servers on the **Servers** tab. They show up in Minecraft's multiplayer
 online; **Join** starts the game straight into that server ([details](docs/SERVERS.md)).
 
 Handy extras: right-click an instance (or use **⋯** next to Play) to edit, duplicate, open its folder or delete it;
-double-click to play. `Ctrl+1`–`Ctrl+5` switch tabs, `Ctrl+N` makes a new instance, `Ctrl+F` searches, `F2` edits and
+double-click to play. `Ctrl+H` goes home, `Ctrl+1`–`Ctrl+5` switch tabs, `Ctrl+N` makes a new instance, `Ctrl+F` searches, `F2` edits and
 `Ctrl+L` shows the launcher log. Token Vault is dark by default; pick Light or Match Windows under **Settings → Launcher**.
 
 <p align="center">

@@ -46,6 +46,8 @@ public sealed class Configuration
     public int WindowWidth { get; set; }
     public int WindowHeight { get; set; }
     public bool WindowMaximized { get; set; }
+    // Vault activity from before this moment was cleared by the player and isn't shown or counted.
+    public DateTimeOffset? ActivityCleared { get; set; }
     public bool ObserveDeniedEndpoints { get; set; }
     // Can only narrow Token Vault's built-in list of read-only requests (see VaultPolicy); never widen it.
     public string[] Allowlist { get; set; } =

@@ -25,7 +25,7 @@ public partial class MainWindow
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         e.Handled = true;
-        bool scan = TabScan.IsChecked == true;
+        bool scan = !home && TabScan.IsChecked == true;
         e.Effects = (scan ? !Scanner.IsScanning : !busy) && Workspace.IsEnabled ? DragDropEffects.Copy : DragDropEffects.None;
         if (e.Effects == DragDropEffects.None || DropTarget.IsVisible) return;
         DropHint.Text = scan ? "Drop to check these files. Nothing gets installed." : $"Mods go to {Selected?.Name}. Packs create new instances.";
@@ -65,25 +65,26 @@ public partial class MainWindow
             else return;
         }
         else if (!Workspace.IsEnabled || e.IsRepeat) return;
-        else if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None) EditInstance_Click(this, e);
+        else if (e.Key == Key.F2 && !home && Keyboard.Modifiers == ModifierKeys.None) EditInstance_Click(this, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             switch (e.Key)
             {
+                case Key.H: ShowHome(); break;
                 case Key.N when !busy: NewInstance_Click(this, e); break;
                 case Key.I when !busy: Import_Click(this, e); break;
                 // Pasting a friend's code anywhere takes you straight to it.
                 case Key.V when !busy && Keyboard.FocusedElement is not TextBox && PackSharing.ClipboardCode() is { } code: EnterFriendCode(code); break;
                 case Key.OemComma: Drawer_Open(this, e); break;
                 case Key.L: OpenLog(); break;
-                case Key.D1 or Key.NumPad1: TabMods.IsChecked = true; break;
-                case Key.D2 or Key.NumPad2: TabFind.IsChecked = true; ModSearch.Focus(); break;
-                case Key.D3 or Key.NumPad3: TabServers.IsChecked = true; break;
-                case Key.D4 or Key.NumPad4: TabPacks.IsChecked = true; break;
-                case Key.D5 or Key.NumPad5: TabScan.IsChecked = true; break;
+                case Key.D1 or Key.NumPad1: OpenTab(TabMods); break;
+                case Key.D2 or Key.NumPad2: OpenTab(TabFind); ModSearch.Focus(); break;
+                case Key.D3 or Key.NumPad3: OpenTab(TabServers); break;
+                case Key.D4 or Key.NumPad4: OpenTab(TabPacks); break;
+                case Key.D5 or Key.NumPad5: OpenTab(TabScan); break;
                 case Key.F:
                     if (ModsView.IsVisible && ModToolbar.IsVisible) { ModFilter.Focus(); ModFilter.SelectAll(); }
-                    else { TabFind.IsChecked = true; ModSearch.Focus(); ModSearch.SelectAll(); }
+                    else { OpenTab(TabFind); ModSearch.Focus(); ModSearch.SelectAll(); }
                     break;
                 default: return;
             }
@@ -127,12 +128,15 @@ public partial class MainWindow
 
 internal static class InstanceArt
 {
-    internal static BitmapSource Create(string id, bool thumbnail = false)
+    internal static BitmapSource Create(string id, bool thumbnail = false) => thumbnail
+        ? Picture(Terrain.Render(id, thumbnail: true), Terrain.ThumbnailSize, Terrain.ThumbnailSize)
+        : Picture(Terrain.Render(id), Terrain.Width, Terrain.Height);
+
+    internal static BitmapSource CreateCover(string id) => Picture(Terrain.RenderCover(id), Terrain.CoverWidth, Terrain.CoverHeight);
+
+    private static BitmapSource Picture(int[] pixels, int width, int height)
     {
-        int width = thumbnail ? Terrain.ThumbnailSize : Terrain.Width;
-        int height = thumbnail ? Terrain.ThumbnailSize : Terrain.Height;
-        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null,
-            Terrain.Render(id, thumbnail), width * sizeof(int));
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * sizeof(int));
         bitmap.Freeze();
         return bitmap;
     }

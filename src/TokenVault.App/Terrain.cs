@@ -1,10 +1,10 @@
 namespace TokenVault.App;
 
-// A local, deterministic isometric map. Its only input is the instance ID. Both sizes render
-// the same scene, with the library thumbnail sampling a square in the middle of the valley.
+// A local, deterministic isometric map. Its only input is the instance ID. Every size renders
+// the same scene: thumbnails and home page covers sample the middle of the valley.
 internal sealed class Terrain
 {
-    internal const int Width = 1920, Height = 640, ThumbnailSize = 72;
+    internal const int Width = 1920, Height = 640, ThumbnailSize = 72, CoverWidth = 400, CoverHeight = 180;
     private const int Unit = 12;
     private enum Biome { Forest, Basalt, Frost, Dunes, Crystal, Blossom }
     private record Palette(int Ground, int Ridge, int Water, int Ripple, int Haze);
@@ -24,24 +24,30 @@ internal sealed class Terrain
     private readonly int width, height, step, offsetX, offsetY;
     private readonly int[] pixels;
 
-    private Terrain(string id, bool thumbnail)
+    // step: how many map pixels each picture pixel stands for.
+    private Terrain(string id, int width, int height, int step)
     {
         int seed = 0;
         foreach (char c in id) seed = unchecked(31 * seed + c);
         random = new Random(seed);
         biome = (Biome)random.Next(Palettes.Length);
         palette = Palettes[(int)biome];
-        width = thumbnail ? ThumbnailSize : Width;
-        height = thumbnail ? ThumbnailSize : Height;
-        step = thumbnail ? 6 : 1;
-        offsetX = thumbnail ? Width * 2 / 3 - ThumbnailSize * step / 2 : 0;
-        offsetY = thumbnail ? (Height - ThumbnailSize * step) / 2 : 0;
+        (this.width, this.height, this.step) = (width, height, step);
+        offsetX = width == Width ? 0 : Width * 2 / 3 - width * step / 2;
+        offsetY = (Height - height * step) / 2;
         pixels = new int[width * height];
     }
 
     internal static int[] Render(string id, bool thumbnail = false)
     {
-        var map = new Terrain(id, thumbnail);
+        var map = thumbnail ? new Terrain(id, ThumbnailSize, ThumbnailSize, 6) : new Terrain(id, Width, Height, 1);
+        map.Draw();
+        return map.pixels;
+    }
+
+    internal static int[] RenderCover(string id)
+    {
+        var map = new Terrain(id, CoverWidth, CoverHeight, 3);
         map.Draw();
         return map.pixels;
     }

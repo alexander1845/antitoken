@@ -1,0 +1,195 @@
+<UserControl x:Class="TokenVault.App.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TokenVault.App"
+             x:Name="Page" AutomationProperties.Name="Home">
+  <UserControl.Resources>
+    <!-- Covers a whole card, under the card's own Play button. -->
+    <Style x:Key="CardButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template">
+        <Setter.Value><ControlTemplate TargetType="Button"><Border Background="Transparent"/></ControlTemplate></Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="VaultTile" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Box" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="14,12" SnapsToDevicePixels="True">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Hover}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource LineStrong}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <ContextMenu x:Key="CardMenu">
+      <MenuItem Header="Play" Tag="play" Click="Menu_Click" FontWeight="SemiBold"/>
+      <MenuItem Header="Edit instance…" Tag="edit" Click="Menu_Click"/>
+      <MenuItem Header="Duplicate…" Tag="duplicate" Click="Menu_Click"/>
+      <MenuItem Header="Open folder" Tag="folder" Click="Menu_Click"/>
+      <MenuItem Header="Share with a friend" Tag="share" Click="Menu_Click"/>
+      <Separator/>
+      <MenuItem Header="Delete instance…" Tag="delete" Click="Menu_Click" Foreground="{DynamicResource Bad}"/>
+    </ContextMenu>
+
+    <DataTemplate DataType="{x:Type local:HomeCard}">
+      <Grid Margin="0,0,14,14" Height="206" ContextMenu="{StaticResource CardMenu}" RenderOptions.BitmapScalingMode="HighQuality">
+        <Border x:Name="Card" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="13" SnapsToDevicePixels="True"/>
+        <DockPanel Margin="1">
+          <Border DockPanel.Dock="Top" Height="118" CornerRadius="12,12,0,0">
+            <Border.Background><ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill"/></Border.Background>
+            <Grid>
+              <Border Background="#B3071923" CornerRadius="7" Padding="8,3" Margin="10" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <TextBlock Text="{Binding Version}" Foreground="White" FontSize="11.5" FontWeight="SemiBold"/>
+              </Border>
+              <Border Background="#B3071923" CornerRadius="7" Width="26" Height="24" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding ShowPin}">
+                <TextBlock Text="&#xE840;" Style="{StaticResource Icon}" FontSize="12" Foreground="White"/>
+              </Border>
+              <Border Style="{StaticResource Tile}" Margin="12,0,0,10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="{Binding ShowIcon}">
+                <Border.Background><ImageBrush ImageSource="{Binding Icon}" Stretch="UniformToFill"/></Border.Background>
+              </Border>
+            </Grid>
+          </Border>
+          <StackPanel Margin="14,0,66,0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" FontFamily="{StaticResource DisplayFont}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Mods}" Style="{StaticResource Caption}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+            <TextBlock Text="{Binding Played}" Style="{StaticResource Caption}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+          </StackPanel>
+        </DockPanel>
+        <Button Style="{StaticResource CardButton}" Tag="{Binding}" Click="Open_Click" ToolTip="{Binding Name}"
+                AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}"/>
+        <!-- Sits across the edge of the picture. -->
+        <Button Tag="{Binding}" Click="Play_Click" Width="46" Height="46" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,95,14,0" Cursor="Hand"
+                FocusVisualStyle="{StaticResource Focus}" ToolTip="Play" AutomationProperties.Name="{Binding Name, StringFormat='Play {0}'}">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Grid>
+                <Ellipse x:Name="Disc" Fill="#76EAB4" Stroke="{DynamicResource Surface}" StrokeThickness="4"/>
+                <Path Fill="#092E26" Data="M1,1 Q1,-1 3,0 L14,6.5 Q16,7.5 14,8.5 L3,15 Q1,16 1,14 Z" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0,0,0"/>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Disc" Property="Fill" Value="#A4F5D0"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Button.Template>
+        </Button>
+      </Grid>
+      <DataTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+          <Setter TargetName="Card" Property="Background" Value="{DynamicResource Raised}"/>
+        </Trigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type local:NewCard}">
+      <Grid Margin="0,0,14,14" Height="206">
+        <Rectangle x:Name="Outline" RadiusX="13" RadiusY="13" Stroke="{DynamicResource LineStrong}" StrokeThickness="1.5" StrokeDashArray="5 4" Fill="Transparent"/>
+        <StackPanel VerticalAlignment="Center" Margin="12,0,12,26" IsHitTestVisible="False">
+          <Border Width="46" Height="46" CornerRadius="23" Background="{DynamicResource AccentTint}">
+            <Path Style="{StaticResource Outline}" Data="{StaticResource Plus}" Stroke="{DynamicResource Accent}" Width="17" Height="17"/>
+          </Border>
+          <TextBlock Text="New instance" FontSize="15" FontWeight="SemiBold" FontFamily="{StaticResource DisplayFont}" TextAlignment="Center" Margin="0,11,0,0"/>
+        </StackPanel>
+        <Button Style="{StaticResource CardButton}" Click="New_Click" AutomationProperties.Name="Create a new instance"/>
+        <Button Style="{StaticResource Link}" Content="Import a modpack" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,26" Click="Import_Click"/>
+      </Grid>
+      <DataTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outline" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <StackPanel>
+      <DockPanel Margin="2,2,0,14">
+        <TextBlock x:Name="Totals" DockPanel.Dock="Right" Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Bottom" Margin="16,0,4,5"/>
+        <TextBlock x:Name="Greeting" Style="{StaticResource Display}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+
+      <!-- Straight back into the last world -->
+      <Grid x:Name="Hero" Height="196" RenderOptions.BitmapScalingMode="HighQuality">
+        <Border CornerRadius="16" Background="{DynamicResource Surface}"/>
+        <Border CornerRadius="16"><Border.Background><ImageBrush x:Name="HeroArt" Stretch="UniformToFill"/></Border.Background></Border>
+        <Border CornerRadius="16" Background="{StaticResource BannerShade}"/>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="28,0,24,0">
+          <TextBlock x:Name="HeroKicker" Foreground="#76EAB4" FontSize="12.5" FontWeight="SemiBold"/>
+          <TextBlock x:Name="HeroName" Style="{StaticResource Headline}" Foreground="White" FontWeight="Bold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+          <TextBlock x:Name="HeroFacts" Foreground="#E0EEF0" FontSize="13" TextTrimming="CharacterEllipsis" Margin="1,4,0,0"/>
+          <StackPanel Orientation="Horizontal" Margin="0,17,0,0">
+            <Button x:Name="HeroPlay" Style="{StaticResource Play}" MinWidth="142" Height="42" Padding="18,0" FontSize="15.5" Click="HeroPlay_Click" AutomationProperties.Name="Play">
+              <StackPanel Orientation="Horizontal">
+                <Path x:Name="HeroPlayIcon" Fill="#092E26" Data="M1,1 Q1,-1 3,0 L14,6.5 Q16,7.5 14,8.5 L3,15 Q1,16 1,14 Z" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <TextBlock x:Name="HeroPlayText" Text="Play" FontWeight="Bold"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="HeroOpen" Style="{StaticResource Solid}" Background="#3DFFFFFF" Foreground="White" Height="42" Padding="18,0" Margin="10,0,0,0"
+                    Content="Mods and settings" Click="HeroOpen_Click"/>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+
+      <!-- What the vault is doing for you, in plain words. Each tile leads to the place behind it. -->
+      <Border x:Name="SetupCard" Visibility="Collapsed" Background="{DynamicResource WarnTint}" BorderBrush="{DynamicResource Warn}" BorderThickness="1" CornerRadius="12" Padding="16,13" Margin="0,14,0,0">
+        <DockPanel>
+          <Button x:Name="SetupButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Finish setup" Padding="18,0" Margin="16,0,0,0" VerticalAlignment="Center" Click="Setup_Click"/>
+          <Path Style="{StaticResource Outline}" Data="{StaticResource Shield}" Stroke="{DynamicResource Warn}" Width="22" Height="22" Margin="0,0,14,0"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="SetupTitle" FontWeight="SemiBold"/>
+            <TextBlock x:Name="SetupDetail" Style="{StaticResource Muted}" FontSize="12.5" Margin="0,2,0,0"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+      <UniformGrid x:Name="VaultTiles" Columns="3" Margin="0,14,-12,0">
+        <Button x:Name="LoginTile" Style="{StaticResource VaultTile}" Margin="0,0,12,0" Click="Login_Click">
+          <DockPanel>
+            <Border x:Name="LoginBadge" Width="38" Height="38" CornerRadius="11" Margin="0,0,12,0" VerticalAlignment="Center"><Path x:Name="LoginIcon" Style="{StaticResource Outline}" Data="{StaticResource Lock}" Width="18" Height="18"/></Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="LoginTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock x:Name="LoginDetail" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+            </StackPanel>
+          </DockPanel>
+        </Button>
+        <Button x:Name="BlockedTile" Style="{StaticResource VaultTile}" Margin="0,0,12,0" Click="Blocked_Click">
+          <DockPanel>
+            <Border x:Name="BlockedBadge" Width="38" Height="38" CornerRadius="11" Margin="0,0,12,0" VerticalAlignment="Center"><Path x:Name="BlockedIcon" Style="{StaticResource Outline}" Data="{StaticResource Shield}" Width="18" Height="18"/></Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="BlockedTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock x:Name="BlockedDetail" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+            </StackPanel>
+          </DockPanel>
+        </Button>
+        <Button x:Name="ModsTile" Style="{StaticResource VaultTile}" Margin="0,0,12,0" Click="Mods_Click">
+          <DockPanel>
+            <Border x:Name="ModsBadge" Width="38" Height="38" CornerRadius="11" Margin="0,0,12,0" VerticalAlignment="Center"><Path x:Name="ModsIcon" Style="{StaticResource Outline}" Data="{StaticResource Cube}" Width="18" Height="18"/></Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="ModsTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock x:Name="ModsDetail" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+            </StackPanel>
+          </DockPanel>
+        </Button>
+      </UniformGrid>
+
+      <TextBlock Text="Your instances" Style="{StaticResource Kicker}" FontSize="16" Margin="2,22,0,12"/>
+      <ItemsControl x:Name="Cards" Margin="0,0,-14,0" Focusable="False">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns, ElementName=Page}"/></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

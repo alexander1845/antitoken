@@ -54,7 +54,7 @@
       </Border>
 
       <Button x:Name="VaultChip" DockPanel.Dock="Bottom" Style="{StaticResource Ghost}" Margin="10,4,10,10" Padding="10,12"
-              HorizontalContentAlignment="Stretch" Click="Drawer_Open" AutomationProperties.Name="Vault status" ToolTip="Protection and activity">
+              HorizontalContentAlignment="Stretch" Click="Vault_Click" AutomationProperties.Name="Vault status">
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <Border Width="38" Height="38" CornerRadius="11" Background="{DynamicResource Bg}">
@@ -68,7 +68,13 @@
         </Grid>
       </Button>
 
-      <StackPanel DockPanel.Dock="Top" Margin="16,22,16,13">
+      <Button x:Name="HomeButton" DockPanel.Dock="Top" Style="{StaticResource NavItem}" Margin="12,14,12,0" Click="Home_Click" ToolTip="All your instances (Ctrl+H)" AutomationProperties.Name="Home">
+        <StackPanel Orientation="Horizontal">
+          <Path Style="{StaticResource Outline}" Data="{StaticResource House}" Width="17" Height="17" Margin="0,0,12,0"/>
+          <TextBlock Text="Home"/>
+        </StackPanel>
+      </Button>
+      <StackPanel DockPanel.Dock="Top" Margin="16,18,16,13">
         <TextBlock Text="Instances" Style="{StaticResource Kicker}" FontSize="16" Margin="5,0,0,12"/>
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -98,7 +104,7 @@
       <TextBlock x:Name="LibraryEmpty" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="22,4,22,0" Visibility="Collapsed"
                  Text="No instances match."/>
       <ListBox x:Name="Library" SelectionChanged="Library_SelectionChanged" Padding="10,1,10,4" ItemContainerStyle="{StaticResource InstanceRow}" AutomationProperties.Name="Instances"
-               MouseDoubleClick="Library_DoubleClick" ContextMenuOpening="Library_ContextMenuOpening">
+               MouseDoubleClick="Library_DoubleClick" MouseLeftButtonUp="Library_MouseUp" PreviewKeyDown="Library_KeyDown" ContextMenuOpening="Library_ContextMenuOpening">
         <ListBox.ContextMenu>
           <ContextMenu>
             <MenuItem Header="Play" Click="PlaySelected_Click" FontWeight="SemiBold"/>
@@ -283,7 +289,9 @@
         </Border>
       </Grid>
 
-      <Grid Grid.Row="2" Margin="0,6,0,0">
+      <local:HomeView x:Name="Home" Grid.Row="1" Grid.RowSpan="3"/>
+
+      <Grid x:Name="TabStrip" Grid.Row="2" Margin="0,6,0,0">
         <Rectangle Style="{StaticResource Rule}" VerticalAlignment="Bottom"/>
         <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
           <StackPanel Orientation="Horizontal">
@@ -533,7 +541,7 @@
               <StackPanel Margin="24,4,24,24">
                 <DockPanel Margin="0,0,0,18">
                   <Border Width="46" Height="46" CornerRadius="12" Background="{DynamicResource Surface}" Margin="0,0,13,0">
-                    <Path Style="{StaticResource Outline}" Data="{StaticResource Shield}" Width="23" Height="23" Stroke="{Binding Foreground, ElementName=VaultIcon}"/>
+                    <Path Style="{StaticResource Outline}" Data="{StaticResource Shield}" Width="23" Height="23" x:Name="SecurityShield"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="SecurityTitle" Style="{StaticResource Title}"/>
