@@ -75,7 +75,9 @@ public static class InstalledVersion
                     throw new InvalidDataException("Authlib doesn't match Mojang's published checksum. Launch refused.");
             }
             // Per launch, because the gateway's port is; next to the natives, so it is deleted with them.
-            if (!routed && GameRoute.Apply(path, natives, session.GatewayPort) is { } changed) (path, routed) = (changed, true);
+            // A Netty that can't be changed still runs: singleplayer works, and servers refuse the stand-in token.
+            try { if (!routed && GameRoute.Apply(path, natives, session.GatewayPort) is { } changed) (path, routed) = (changed, true); }
+            catch (InvalidDataException) { }
             if (!paths.Contains(path, StringComparer.OrdinalIgnoreCase)) paths.Add(path);
         }
         string client = Path.Combine(root, "versions", baseId, baseId + ".jar");

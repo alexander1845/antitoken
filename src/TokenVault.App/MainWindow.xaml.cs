@@ -1099,8 +1099,11 @@ public partial class MainWindow : Window
     private void RememberServer(ServerEntry server)
     {
         var next = settings.Clone();
-        if (!next.Remember(server)) { Log("The server list is full, so " + server.Address + " wasn't saved."); return; }
-        try { next.Save(AppPaths.Config); }
+        try
+        {
+            if (!next.Remember(server)) { Log("The server list is full, so " + server.Address + " wasn't saved."); return; }
+            next.Save(AppPaths.Config);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         { Log("Couldn't save " + server.Address + " to the server list. Token Vault will ask about it again next time."); return; }
         settings.Servers = next.Servers;
