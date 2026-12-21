@@ -118,7 +118,8 @@ public sealed class ConnectionBroker(JoinRules rules, PlayerProfile profile,
                 connections.Add(HandleGuardedAsync(client, ct));
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        // Windows can report the cancelled accept as a socket error (995, operation aborted).
+        catch (Exception ex) when (ct.IsCancellationRequested && ex is (OperationCanceledException or SocketException { SocketErrorCode: SocketError.OperationAborted })) { }
         finally { listener.Stop(); await Task.WhenAll(connections); }
     }
 
