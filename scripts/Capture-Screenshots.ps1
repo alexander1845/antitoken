@@ -150,6 +150,7 @@ Add-SampleLibrary
 Start-App
 Step 'home'       { Start-Sleep -Seconds 2; Save-Shot '15-home' }
 Step 'open'       { Invoke-Control 'Open Create workshop'; Save-Shot '16-opened-from-home' }
+Step 'setup done' { if (-not (Test-Path "$env:SystemDrive\TokenVault\Run")) { throw 'The game folders were not created.' } }
 Step 'back'       { Invoke-Control 'Home'; [void](Find-Control 'Open Create workshop') }
 Stop-App
 

@@ -37,6 +37,7 @@ public static class GameFolders
             acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
             AddOwnRules(acl, user);
             info.Create(acl);
+            info.Refresh(); // it still remembers "doesn't exist", which the link check below would misread
             // Low integrity label, inherited by everything inside. The sandbox runs at low integrity and Windows blocks it
             // from writing medium-integrity files even where folder permissions allow it. The label grants nothing by
             // itself: the permissions above still keep every other account and sandbox out. Labelling the folder while
