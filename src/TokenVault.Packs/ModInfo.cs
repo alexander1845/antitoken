@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using TokenVault.Core;
 
 namespace TokenVault.Packs;
 
@@ -8,10 +9,18 @@ namespace TokenVault.Packs;
 // treated as untrusted input: bounded reads, no code, no images, plain strings only.
 public sealed record ModInfo(string Name, string? Version, string File, long Size, string? Id = null)
 {
+    public const string DisabledSuffix = ".disabled";
+    public bool Enabled => PackImporter.IsModFile(File);
+    public string ActiveFile => Enabled ? File : File[..^DisabledSuffix.Length];
+
+    private static bool IsMod(string name) => PackImporter.IsModFile(name) ||
+        name.EndsWith(".jar" + DisabledSuffix, StringComparison.OrdinalIgnoreCase);
+
     public static ModInfo Read(string path)
     {
         var info = new FileInfo(path);
         string name = Path.GetFileNameWithoutExtension(path);
+        if (path.EndsWith(DisabledSuffix, StringComparison.OrdinalIgnoreCase)) name = Path.GetFileNameWithoutExtension(name);
         if ((info.Attributes & FileAttributes.ReparsePoint) != 0) return new(name, null, info.Name, 0);
         try
         {
@@ -25,7 +34,7 @@ public sealed record ModInfo(string Name, string? Version, string File, long Siz
                 return new(Field("name") ?? Field("id") ?? name, Field("version"), info.Name, info.Length, Field("id"));
             }
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or InvalidOperationException or UnauthorizedAccessException) { }
         return new(name, null, info.Name, info.Length);
     }
 
@@ -77,7 +86,69 @@ public sealed record ModInfo(string Name, string? Version, string File, long Siz
     public static IReadOnlyList<ModInfo> List(string modsDirectory)
     {
         if (!Directory.Exists(modsDirectory)) return [];
-        return Directory.EnumerateFiles(modsDirectory, "*.jar").Take(2000).Select(Read)
-            .OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        SafeFiles.NoLinks(Path.GetDirectoryName(modsDirectory) ?? modsDirectory, modsDirectory);
+        var files = Directory.EnumerateFiles(modsDirectory).Where(IsMod).Take(2001).ToList();
+        if (files.Count > 2000) throw new UserVisibleException("The mod list supports up to 2,000 files per instance.");
+        return files.Select(Read).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static string ModPath(Instance instance, string name)
+    {
+        if (!IsMod(name) || name.Contains('/') || name.Contains('\\') || !Guid.TryParseExact(instance.Id, "N", out _))
+            throw new UserVisibleException("Invalid mod filename or instance.");
+        return SafeFiles.Under(instance.Directory, "mods/" + name);
+    }
+
+    public static void CheckInstall(Instance instance, string target)
+    {
+        string name = Path.GetFileName(target);
+        if (System.IO.File.Exists(ModPath(instance, name + DisabledSuffix)))
+            throw new UserVisibleException($"A disabled copy of {name} already exists. Enable it or remove it first.");
+    }
+
+    public static void Delete(Instance instance, string name)
+    {
+        System.IO.File.Delete(ModPath(instance, name));
+        string active = PackImporter.IsModFile(name) ? name : name[..^DisabledSuffix.Length];
+        if (instance.HasMod(active)) return;
+        instance.ModrinthFiles.Remove(active);
+        instance.ModrinthHashes.Remove(active);
+    }
+
+    // The game must be closed. Validate every move before starting and never overwrite an existing file.
+    // A locked file can still make a move fail, in which case we try to undo the moves already made.
+    public static int SetEnabled(Instance instance, IEnumerable<ModInfo> mods, bool enabled)
+    {
+        var changes = new List<(string From, string To)>();
+        foreach (var mod in mods.Where(m => m.Enabled != enabled).DistinctBy(m => m.File, StringComparer.OrdinalIgnoreCase))
+        {
+            string from = ModPath(instance, mod.File);
+            string to = ModPath(instance, enabled ? mod.ActiveFile : mod.File + DisabledSuffix);
+            if (!System.IO.File.Exists(from)) throw new UserVisibleException($"{mod.File} is no longer installed.");
+            if (System.IO.File.Exists(to) || Directory.Exists(to))
+                throw new UserVisibleException($"{mod.ActiveFile} has both an enabled and a disabled copy. Remove one first.");
+            changes.Add((from, to));
+        }
+        int done = 0;
+        try
+        {
+            foreach (var change in changes)
+            {
+                System.IO.File.Move(change.From, change.To);
+                done++;
+            }
+            return done;
+        }
+        catch
+        {
+            bool incomplete = false;
+            for (int i = done - 1; i >= 0; i--)
+            {
+                try { System.IO.File.Move(changes[i].To, changes[i].From); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { incomplete = true; }
+            }
+            if (incomplete) throw new UserVisibleException("Some files could not be put back. Review the enabled mods before playing.");
+            throw;
+        }
     }
 }

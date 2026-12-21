@@ -37,6 +37,7 @@ if (args.Length == 2 && args[0] == "--resolve-fixture")
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("instance artwork: stable seed, unique terrain and matching thumbnails", TerrainTests.Run),
     ("packet framing, compression bounds and malformed VarInts", PacketTests),
     ("Minecraft signed SHA-1 and continuous AES-CFB8", CryptoTests),
     ("fake JWT uniqueness and refresh-only cache serialization", TokenTests),
@@ -54,8 +55,13 @@ var tests = new (string Name, Func<Task> Run)[]
     ("pack import: game-folder allowlist, credential filter, versions and loaders", PackImportTests),
     ("updater: signed manifest, rollback and tamper refusal, in-place install", UpdaterTests),
     ("usage statistics: fixed vocabulary, project keys only", TelemetryTests),
-    ("Modrinth: compatible versions, dependencies, checksums, CDN only", ModrinthTests)
+    ("one-click pack sharing, private files, exact downloads, review, update and rollback", PackSyncTests.Run),
+    ("Modrinth: compatible versions, dependencies, checksums, CDN only", ModrinthTests),
+    ("mod scanner: class parsing, threat rules, packs, Modrinth provenance, change alerts, quarantine", ScannerTests.Run)
 };
+// --only <text> or --except <text>: run part of the suite, for example in parallel.
+if (args.Length == 2 && args[0] is ("--only" or "--except"))
+    tests = tests.Where(t => t.Name.Contains(args[1], StringComparison.OrdinalIgnoreCase) == (args[0] == "--only")).ToArray();
 int failures = 0;
 foreach (var test in tests)
 {
@@ -518,6 +524,21 @@ static void GameFolderRepairTests()
 
 static Task PackTests()
 {
+    // Launcher look: dark unless chosen otherwise; nothing but the three themes or a sane window size is accepted.
+    Check(new Configuration().Theme == "dark", "Dark must be the default theme.");
+    foreach (string theme in new[] { "dark", "light", "system" }) new Configuration { Theme = theme }.Validate();
+    foreach (var bad in new[] { new Configuration { Theme = "neon" }, new Configuration { WindowWidth = -1 }, new Configuration { WindowHeight = 20000 } })
+    {
+        try { bad.Validate(); throw new Exception("Invalid appearance settings were accepted."); }
+        catch (InvalidDataException) { }
+    }
+    // Quick play: the game is pointed at the chosen server's local broker, by launch order, never by name alone.
+    var quick = new List<ServerEntry> { new("Alpha", "a.example.net"), new("Beta", "b.example.net", 25570) };
+    LocalServer[] local = [new("Alpha", 50001), new("Beta", 50002)];
+    Check(ServersFile.QuickPlayArguments(quick, local, quick[1], 770).SequenceEqual(["--quickPlayMultiplayer", "127.0.0.1:50002"]), "1.20+ quick play arguments.");
+    Check(ServersFile.QuickPlayArguments(quick, local, quick[0], 760).SequenceEqual(["--server", "127.0.0.1", "--port", "50001"]), "Legacy server arguments.");
+    try { ServersFile.QuickPlayArguments(quick, local, new("Gamma", "c.example.net"), 770); throw new Exception("Unknown server accepted."); }
+    catch (UserVisibleException) { }
     // servers.dat: uncompressed NBT {servers: [{name, ip}]} pointing at local brokers.
     byte[] nbt = ServersFile.Create([new LocalServer("My Server", 50123)]);
     byte[] expected = [10, 0, 0, 9, 0, 7, .. "servers"u8, 10, 0, 0, 0, 1,
@@ -1081,14 +1102,21 @@ sealed class MockModrinth(byte[] file) : HttpMessageHandler
 {
     private readonly Dictionary<string, string> routes = [];
     public List<string> Requests { get; } = [];
+    public List<string> Bodies { get; } = [];
     public string this[string path] { set => routes[path] = value; }
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var url = request.RequestUri!;
         Requests.Add(url.AbsoluteUri);
-        if (url.Host == "cdn.modrinth.com") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(file) });
+        if (request.Content is not null) Bodies.Add(await request.Content.ReadAsStringAsync(cancellationToken));
+        return Respond(url);
+    }
+
+    private HttpResponseMessage Respond(Uri url)
+    {
+        if (url.Host == "cdn.modrinth.com") return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(file) };
         if (url.Host == "api.modrinth.com" && routes.TryGetValue(url.AbsolutePath["/v2/".Length..], out var json))
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) };
+        return new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 }

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using TokenVault.Core;
@@ -9,6 +10,10 @@ public sealed record ModrinthHit(string ProjectId, string Slug, string Title, st
 
 // One file to install: always a .jar from Modrinth's CDN with its published SHA-512.
 public sealed record ModrinthFile(string ProjectId, string Title, string FileName, Uri Url, string Sha512, long Size);
+
+// A published version and its files, for provenance checks (see ModScanner).
+public sealed record ModrinthRelease(string ProjectId, string VersionId, string VersionNumber, string Name, IReadOnlyList<ModrinthReleaseFile> Files);
+public sealed record ModrinthReleaseFile(string FileName, Uri Url, string Sha512, long Size);
 
 // Finds mods on Modrinth (api.modrinth.com, no account or key needed) for an instance's Minecraft version and loader,
 // and works out which files to download, including required dependencies such as Fabric API. Everything the API
@@ -115,6 +120,133 @@ public sealed class ModrinthClient(HttpClient http)
         return buffer.ToArray();
     }
 
+    // A version can have several files. Only the exact file matching the requested hash
+    // establishes provenance. Never substitute the primary or newest release.
+    public async Task<Dictionary<string, ModrinthFile>> LookupHashesAsync(IEnumerable<string> sha512, CancellationToken ct)
+    {
+        var matches = new Dictionary<string, ModrinthFile>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hashes in sha512.Distinct(StringComparer.OrdinalIgnoreCase).Chunk(40))
+        {
+            if (hashes.Any(h => h.Length != 128 || !Hex512.IsMatch(h))) throw new ArgumentException("Invalid SHA-512 fingerprint.");
+            using var request = new HttpRequestMessage(HttpMethod.Post, Api + "version_files")
+            {
+                Content = JsonContent.Create(new { algorithm = "sha512", hashes })
+            };
+            using var json = await SendJsonAsync(request, ct);
+            if (json.RootElement.ValueKind != JsonValueKind.Object) throw new UserVisibleException("Modrinth returned an invalid file list.");
+            foreach (var pair in json.RootElement.EnumerateObject())
+            {
+                string hash = pair.Name.ToLowerInvariant();
+                if (!hashes.Contains(hash, StringComparer.OrdinalIgnoreCase) || Text(pair.Value, "project_id") is not { } id ||
+                    !Id.IsMatch(id) || !pair.Value.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array) continue;
+                foreach (var file in files.EnumerateArray())
+                {
+                    if (file.ValueKind != JsonValueKind.Object || !file.TryGetProperty("hashes", out var sums) ||
+                        !hash.Equals(Text(sums, "sha512"), StringComparison.OrdinalIgnoreCase) ||
+                        Text(file, "filename") is not { } name || name != SafeFiles.FileName(name) || !PackImporter.IsModFile(name) ||
+                        !Uri.TryCreate(Text(file, "url"), UriKind.Absolute, out var url) || !IsCdn(url) ||
+                        !file.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number ||
+                        !size.TryGetInt64(out long bytes) || bytes is <= 0 or > SafeFiles.MaxFileBytes) continue;
+                    matches[hash] = new(id, Clean(Text(pair.Value, "name") ?? id, 80), name, url, hash, bytes);
+                    break;
+                }
+            }
+        }
+        return matches;
+    }
+
+    // ---------- Provenance checks for the mod scanner. Only file fingerprints and mod ids leave the PC.
+
+    // Which published Modrinth files have exactly these SHA-512 fingerprints, with their project and version.
+    public async Task<Dictionary<string, ModrinthRelease>> IdentifyAsync(IEnumerable<string> sha512, CancellationToken ct)
+    {
+        var matches = new Dictionary<string, ModrinthRelease>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hashes in sha512.Where(h => h.Length == 128 && Hex512.IsMatch(h)).Distinct(StringComparer.OrdinalIgnoreCase).Chunk(100))
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, Api + "version_files")
+            {
+                Content = JsonContent.Create(new { algorithm = "sha512", hashes })
+            };
+            using var json = await SendJsonAsync(request, ct);
+            if (json.RootElement.ValueKind != JsonValueKind.Object) throw new UserVisibleException("Modrinth returned an invalid file list.");
+            foreach (var pair in json.RootElement.EnumerateObject())
+            {
+                string hash = pair.Name.ToLowerInvariant();
+                if (!hashes.Contains(hash, StringComparer.OrdinalIgnoreCase) || ReleaseOf(pair.Value) is not { } release) continue;
+                var file = release.Files.FirstOrDefault(f => f.Sha512.Equals(hash, StringComparison.OrdinalIgnoreCase));
+                if (file is not null) matches[hash] = release with { Files = [file] };
+            }
+        }
+        return matches;
+    }
+
+    // Titles and slugs for project ids (one request per 100).
+    public async Task<Dictionary<string, (string Title, string Slug)>> ProjectsAsync(IEnumerable<string> ids, CancellationToken ct)
+    {
+        var result = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
+        foreach (var chunk in ids.Where(i => Id.IsMatch(i)).Distinct(StringComparer.Ordinal).Chunk(100))
+        {
+            using var json = await GetJsonAsync("projects?ids=" + Uri.EscapeDataString(JsonSerializer.Serialize(chunk)), ct);
+            if (json.RootElement.ValueKind != JsonValueKind.Array) continue;
+            foreach (var project in json.RootElement.EnumerateArray())
+                if (Text(project, "id") is { } id && Id.IsMatch(id))
+                    result[id] = (Clean(Text(project, "title") ?? id, 80), Text(project, "slug") is { } slug && Id.IsMatch(slug) ? slug : id);
+        }
+        return result;
+    }
+
+    // A project by id or slug, or null if Modrinth has none. Mod ids usually match Modrinth slugs.
+    public async Task<(string Id, string Title, string Slug)?> FindProjectAsync(string idOrSlug, CancellationToken ct)
+    {
+        if (!Id.IsMatch(idOrSlug)) return null;
+        try
+        {
+            using var json = await GetJsonAsync("project/" + idOrSlug, ct);
+            return Text(json.RootElement, "id") is { } id && Id.IsMatch(id)
+                ? (id, Clean(Text(json.RootElement, "title") ?? id, 80), Text(json.RootElement, "slug") ?? idOrSlug)
+                : null;
+        }
+        catch (UserVisibleException) { return null; }
+    }
+
+    public async Task<IReadOnlyList<ModrinthRelease>> ReleasesAsync(string project, CancellationToken ct)
+    {
+        if (!Id.IsMatch(project)) return [];
+        using var json = await GetJsonAsync($"project/{project}/version", ct);
+        if (json.RootElement.ValueKind != JsonValueKind.Array) return [];
+        return json.RootElement.EnumerateArray().Select(ReleaseOf).OfType<ModrinthRelease>().ToList();
+    }
+
+    // Downloads a published file into memory and checks it against its SHA-512.
+    public async Task<byte[]> DownloadAsync(ModrinthReleaseFile file, long limit, CancellationToken ct)
+    {
+        if (!IsCdn(file.Url) || file.Size <= 0 || file.Size > limit) throw new UserVisibleException("This Modrinth file can't be compared.");
+        using var response = await http.GetAsync(file.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode) throw new UserVisibleException($"Modrinth's download server answered {(int)response.StatusCode}.");
+        await using var body = await response.Content.ReadAsStreamAsync(ct);
+        using var buffer = new MemoryStream();
+        await SafeFiles.CopyBoundedAsync(body, buffer, file.Size, ct);
+        byte[] bytes = buffer.ToArray();
+        if (!Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(bytes)).Equals(file.Sha512, StringComparison.OrdinalIgnoreCase))
+            throw new UserVisibleException("The original from Modrinth didn't match its published fingerprint.");
+        return bytes;
+    }
+
+    private static ModrinthRelease? ReleaseOf(JsonElement version)
+    {
+        if (version.ValueKind != JsonValueKind.Object || Text(version, "project_id") is not { } project || !Id.IsMatch(project) ||
+            !version.TryGetProperty("files", out var array) || array.ValueKind != JsonValueKind.Array) return null;
+        var files = new List<ModrinthReleaseFile>();
+        foreach (var file in array.EnumerateArray())
+        {
+            if (file.ValueKind != JsonValueKind.Object || !file.TryGetProperty("hashes", out var sums) || Text(sums, "sha512") is not { } sha512 ||
+                !Hex512.IsMatch(sha512) || Text(file, "filename") is not { } name || !Uri.TryCreate(Text(file, "url"), UriKind.Absolute, out var url) ||
+                !IsCdn(url) || !file.TryGetProperty("size", out var size) || !size.TryGetInt64(out long bytes)) continue;
+            files.Add(new(SafeFiles.FileName(name), url, sha512.ToLowerInvariant(), bytes));
+        }
+        return new(project, Text(version, "id") ?? "", Clean(Text(version, "version_number") ?? "", 64), Clean(Text(version, "name") ?? "", 80), files);
+    }
+
     private async Task<JsonElement?> NewestAsync(string project, string minecraft, string[] loaders, CancellationToken ct)
     {
         string query = $"project/{project}/version?loaders={Uri.EscapeDataString(JsonSerializer.Serialize(loaders))}&game_versions={Uri.EscapeDataString(JsonSerializer.Serialize(new[] { minecraft }))}";
@@ -167,7 +299,13 @@ public sealed class ModrinthClient(HttpClient http)
 
     private async Task<JsonDocument> GetJsonAsync(string path, CancellationToken ct)
     {
-        using var response = await http.GetAsync(Api + path, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Api + path);
+        return await SendJsonAsync(request, ct);
+    }
+
+    private async Task<JsonDocument> SendJsonAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.StatusCode == HttpStatusCode.TooManyRequests) throw new UserVisibleException("Modrinth asked us to slow down. Try again in a minute.");
         if (!response.IsSuccessStatusCode) throw new UserVisibleException($"Modrinth answered {(int)response.StatusCode}.");
         await using var body = await response.Content.ReadAsStreamAsync(ct);

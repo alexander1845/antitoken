@@ -78,14 +78,17 @@ function Set-Text([string]$Name, [string]$Text, [int]$Wait = 1500) {
 function Step([string]$What, [scriptblock]$Action) {
     try { & $Action } catch { $failures.Add("${What}: $($_.Exception.Message)"); Write-Host "::warning::${What}: $($_.Exception.Message)" }
 }
-# ---- Light theme, first run
+# ---- Dark theme (the default, whatever Windows uses), first run
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme 1 -Type DWord -Force
 Start-App
 Step 'first run' { Save-Shot '01-first-run' }
 Step 'mods'      { Invoke-Control "Let's play"; Save-Shot '02-mods' }
 Step 'find mods' { Invoke-Control 'Find mods' 'RadioButton' -Wait 6000; Save-Shot '03-find-mods' }  # popular mods, from Modrinth
 Step 'search'    { Set-Text 'Search Modrinth' 'minimap' -Wait 5000; Save-Shot '04-search' }
-Step 'servers'   { Invoke-Control 'Servers' 'RadioButton'; Save-Shot '05-servers' }
+Step 'servers'   { Invoke-Control 'Servers' 'RadioButton'; Set-Text 'Server address' 'mc.hypixel.net' -Wait 300; Invoke-Control 'Add server' -Wait 5000; Save-Shot '05-servers' }
+Step 'share'     { Invoke-Control 'Share' 'RadioButton'; Save-Shot '12-share' }
+Step 'code'      { Invoke-Control 'I have a code' 'RadioButton'; Set-Text "Friend's code" 'TV1-00000-00000-00000-00000-0000' -Wait 500; Save-Shot '14-friend-code' }
+Step 'menu'      { Invoke-Control 'Mods' 'RadioButton'; Invoke-Control 'More actions' -Wait 800; Save-Shot '13-instance-menu'; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500 }
 Step 'settings'  { Invoke-Control 'Settings'; Save-Shot '06-protection'; Invoke-Control 'Close settings' }
 Step 'play'      {
     Invoke-Control 'Mods' 'RadioButton'
@@ -100,12 +103,15 @@ if ($proc.HasExited) { Show-Crash; throw "Token Vault exited during the run (cod
 Stop-Process -Id $proc.Id -Force
 Start-Sleep -Seconds 2
 
-# ---- Dark theme, returning player
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme 0 -Type DWord -Force
+# ---- Light theme (chosen in Settings), returning player
+$config = Join-Path $env:LOCALAPPDATA 'TokenVault\Data\config.json'
+$json = Get-Content $config -Raw | ConvertFrom-Json
+$json | Add-Member -NotePropertyName Theme -NotePropertyValue 'light' -Force
+$json | ConvertTo-Json -Depth 10 | Set-Content $config -Encoding utf8
 Start-App
-Step 'mods-dark'       { Save-Shot '09-mods-dark' }
-Step 'find-mods-dark'  { Invoke-Control 'Find mods' 'RadioButton' -Wait 6000; Save-Shot '10-find-mods-dark' }
-Step 'protection-dark' { Invoke-Control 'Settings'; Save-Shot '11-protection-dark' }
+Step 'mods-light'       { Save-Shot '09-mods-light' }
+Step 'find-mods-light'  { Invoke-Control 'Find mods' 'RadioButton' -Wait 6000; Save-Shot '10-find-mods-light' }
+Step 'protection-light' { Invoke-Control 'Settings'; Save-Shot '11-protection-light' }
 $proc.Refresh()
 if ($proc.HasExited) { Show-Crash; throw "Token Vault exited during the dark-theme run (code $($proc.ExitCode))." }
 Stop-Process -Id $proc.Id -Force

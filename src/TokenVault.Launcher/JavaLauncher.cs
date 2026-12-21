@@ -9,7 +9,7 @@ public static class JavaLauncher
 {
     // started: called with the game process once it runs (Token Vault uses it to recognise the game's connections).
     public static async Task<int> LaunchAsync(Configuration c, SessionDescriptor session, GameSandbox sandbox, Action<string> log, CancellationToken ct,
-        Action<SandboxedProcess>? started = null)
+        Action<SandboxedProcess>? started = null, ServerEntry? quickPlay = null)
     {
         if (session.MinecraftVersion != c.MinecraftVersion || session.ExpiresAt <= DateTimeOffset.UtcNow || session.HttpsPort != c.HttpsPort)
             throw new InvalidDataException("Vault descriptor does not match configuration or has expired.");
@@ -106,6 +106,8 @@ public static class JavaLauncher
             arguments.AddRange(PerformanceArguments);
             arguments.Add(installed.MainClass);
             arguments.AddRange(installed.GameArguments);
+            if (quickPlay is not null)
+                arguments.AddRange(ServersFile.QuickPlayArguments(c.Servers, session.Servers, quickPlay, installed.Protocol));
             // No command-line logging, @argfiles, token files, or real-token environment inheritance.
             log($"Starting Minecraft {c.MinecraftVersion} ({GameInstaller.LoaderName(c.Loader)}) in the sandbox{(c.AllowClipboard ? "" : ", clipboard blocked")}.");
             using var process = sandbox.Start(java, arguments, game, environment, c.AllowClipboard, output.SafeFileHandle);

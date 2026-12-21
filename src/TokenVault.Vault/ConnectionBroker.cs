@@ -371,7 +371,7 @@ public sealed class ConnectionBroker(ServerEntry target, PlayerProfile profile,
     {
         byte[] request = await PacketIO.ReadAsync(stream, -1, ct);
         if (request.Length != 1 || request[0] != 0) throw new InvalidDataException("Invalid status request.");
-        using var upstream = await UpstreamStatusAsync(marker, ct);
+        using var upstream = await StatusConnection.OpenAsync(target, protocol, marker, ct);
         byte[] response = upstream?.Response ?? PacketIO.Packet(0, s => PacketIO.WriteString(s, JsonSerializer.Serialize(new
         {
             version = new { name = "Token Vault", protocol },
@@ -394,42 +394,5 @@ public sealed class ConnectionBroker(ServerEntry target, PlayerProfile profile,
             catch (Exception ex) when (ex is IOException or SocketException or InvalidDataException || (ex is OperationCanceledException && !ct.IsCancellationRequested)) { }
         }
         await PacketIO.WriteAsync(stream, ping, -1, ct);
-    }
-
-    private sealed class StatusConnection(TcpClient client, byte[] response) : IDisposable
-    {
-        public Stream Stream { get; } = client.GetStream();
-        public byte[] Response { get; } = response;
-        public void Dispose() => client.Dispose();
-    }
-
-    // Server-list ping (MOTD, player count). Unauthenticated and unencrypted; only status packets are relayed. The
-    // connection stays open for the ping that follows.
-    private async Task<StatusConnection?> UpstreamStatusAsync(string marker, CancellationToken lifetime)
-    {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
-        deadline.CancelAfter(TimeSpan.FromSeconds(5));
-        var remote = new TcpClient { NoDelay = true };
-        try
-        {
-            var endpoint = await ServerResolver.ResolveAsync(target, deadline.Token);
-            await remote.ConnectAsync(endpoint.Host, endpoint.Port, deadline.Token);
-            var upstream = remote.GetStream();
-            var (host, port) = protocol >= 755 ? (target.Host, target.Port) : (endpoint.Host, endpoint.Port);
-            await PacketIO.WriteAsync(upstream, PacketIO.Handshake(host + marker, port, 1, protocol), -1, deadline.Token);
-            await PacketIO.WriteAsync(upstream, [0], -1, deadline.Token);
-            byte[] response = await PacketIO.ReadAsync(upstream, -1, deadline.Token);
-            int offset = 0;
-            if (PacketIO.ReadVarInt(response, ref offset) != 0) { remote.Dispose(); return null; }
-            _ = PacketIO.ReadString(response, ref offset);
-            PacketIO.RequireEnd(response, offset);
-            return new StatusConnection(remote, response);
-        }
-        catch (Exception ex) when (ex is IOException or SocketException or InvalidDataException or OperationCanceledException)
-        {
-            remote.Dispose();
-            if (lifetime.IsCancellationRequested) throw;
-            return null;
-        }
     }
 }

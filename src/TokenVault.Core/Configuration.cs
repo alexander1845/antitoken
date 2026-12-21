@@ -28,6 +28,11 @@ public sealed class Configuration
     public bool AllowChatSigning { get; set; } = true;
     // Look for a newer Token Vault on GitHub and install it after its signature checks out.
     public bool CheckForUpdates { get; set; } = true;
+    // Check an instance's mods before every launch (only new or changed files are inspected) and warn when a mod file
+    // changes without Token Vault changing it.
+    public bool ScanBeforePlay { get; set; } = true;
+    // Let the mod scanner send file fingerprints and mod ids to Modrinth to verify files and spot modified copies.
+    public bool ScanWithModrinth { get; set; } = true;
     // The first-run introduction (security, sandbox setup, sign-in) has been shown and finished.
     public bool OnboardingCompleted { get; set; }
     // Anonymous usage statistics. null: the player hasn't been asked yet (treated as off).
@@ -35,6 +40,12 @@ public sealed class Configuration
     // Random, per-install identifier for usage statistics. Never derived from the account or the PC.
     public string InstallId { get; set; } = "";
     public bool RememberSignIn { get; set; } = true;
+    // Window colours: "dark" (the default, also on first launch), "light", or "system" to follow Windows.
+    public string Theme { get; set; } = "dark";
+    // Last window size, restored on the next start. 0: the default size. Purely cosmetic.
+    public int WindowWidth { get; set; }
+    public int WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
     public bool ObserveDeniedEndpoints { get; set; }
     // Can only narrow Token Vault's built-in list of read-only requests (see VaultPolicy); never widen it.
     public string[] Allowlist { get; set; } =
@@ -92,6 +103,8 @@ public sealed class Configuration
             throw new InvalidDataException("Invalid session duration or memory size.");
         if (InstallId.Length > 0 && !Guid.TryParseExact(InstallId, "N", out _))
             throw new InvalidDataException("Invalid install identifier.");
+        if (Theme is not ("dark" or "light" or "system")) throw new InvalidDataException("Choose a dark, light or system theme.");
+        if (WindowWidth is < 0 or > 16384 || WindowHeight is < 0 or > 16384) throw new InvalidDataException("Invalid window size.");
         if (ClientId.Length > 0 && !Guid.TryParse(ClientId, out _))
             throw new InvalidDataException("The Microsoft application ID must be a GUID, or empty to use the built-in one.");
     }

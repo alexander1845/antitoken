@@ -7,6 +7,22 @@ namespace TokenVault.Launcher;
 // pointing at that server's local broker. Servers added inside the game connect directly and cannot sign in.
 public static class ServersFile
 {
+    // VaultSession creates a local listener for each configured server in the same order. Resolve from the
+    // launch snapshot, never the displayed name (two servers can have the same label) or an advertised address.
+    public static string[] QuickPlayArguments(List<ServerEntry> configured, IReadOnlyList<LocalServer> brokers,
+        ServerEntry server, int protocol)
+    {
+        int index = configured.IndexOf(server);
+        if (index < 0 || brokers.Count != configured.Count || brokers[index].Name != server.Name ||
+            brokers[index].Port is < 1 or > 65535)
+            throw new UserVisibleException("This server is no longer available. Choose it again in Servers.");
+
+        string port = brokers[index].Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return protocol >= 763 // Java Edition 1.20 introduced Quick Play.
+            ? ["--quickPlayMultiplayer", "127.0.0.1:" + port]
+            : ["--server", "127.0.0.1", "--port", port];
+    }
+
     public static byte[] Create(IEnumerable<LocalServer> servers)
     {
         var list = servers.ToList();

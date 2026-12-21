@@ -28,7 +28,7 @@ Forge and NeoForge work but are less tested.
 2. Open `TokenVault.exe`. The first time, Windows SmartScreen may say it doesn't recognise the app. Choose
    **More info**, then **Run anyway**.
 3. One page of setup: a one-time Windows approval for the sandbox, signing in with Microsoft in your browser, and
-   whether to share anonymous statistics. Skip anything; it's all under the gear later.
+   whether to share anonymous statistics. Skip anything; it's all under **Settings** later.
 
 After that, pick an instance on the left and press Play. Minecraft, Java and the mod loader download from Mojang
 and the loader's own servers the first time, and every file is checked against the hash its publisher lists.
@@ -38,12 +38,57 @@ loader, and installs what they need (Fabric API, for example) along with them. Y
 whole modpack onto the window. Modrinth (`.mrpack`), CurseForge, Prism and MultiMC exports and ordinary archives
 all work, and each pack becomes its own instance with the right version and loader.
 
-Add your servers on the **Servers** tab. They show up in Minecraft's multiplayer list.
+Add your servers on the **Servers** tab. They show up in Minecraft's multiplayer list, and the tab shows who's
+online; **Join** starts the game straight into that server ([details](docs/SERVERS.md)).
+
+Handy extras: right-click an instance (or use **⋯** next to Play) to edit, duplicate, open its folder or delete it;
+double-click to play. `Ctrl+1`–`Ctrl+5` switch tabs, `Ctrl+N` makes a new instance, `Ctrl+F` searches, `F2` edits and
+`Ctrl+L` shows the launcher log. Token Vault is dark by default; pick Light or Match Windows under **Settings → Launcher**.
 
 <p align="center">
   <img src="docs/screenshots/03-find-mods.png" width="410" alt="Find mods: popular Modrinth mods for the instance's version and loader">
   <img src="docs/screenshots/08-launching.png" width="410" alt="Launch progress while game files download">
 </p>
+
+## Share your mods with a friend
+
+**To give them your mods:** select the instance, open the **Share** tab and press **Get a code**. Send the code to your
+friend and keep Token Vault open until it says **Sent!**
+
+**To get a friend's mods:** choose **Have a friend's code?** (or press Ctrl+V anywhere in Token Vault), look at what's
+inside, press **Install**, then **Play now**. You get a new instance with the same mods, Minecraft version and loader.
+
+- Sharing includes the mods you have turned on. You can add resource packs, shaders and mod settings with the switches on
+  the **Share** tab; settings files that look private are left out, but check yours if you're unsure. Worlds, saved
+  servers, launcher accounts and game controls are never included. Only share files you may redistribute.
+- One code works for several friends and stays the same. After changing your mods, share again; friends select their
+  instance and press **Check for update** while you're sharing. Their worlds, controls, edited settings and the mods they
+  added carry over, and the old version stays in their list.
+- Treat the code as private: anyone who has it can get your mods while you're sharing. **Stop sharing** ends it, and so
+  does closing Token Vault.
+- Transfers go through the public [Piping Server relay](https://github.com/nwtgck/piping-server) at ppng.io, encrypted
+  and signed on your PC first. The relay sees connection addresses, timing and sizes, but not the code or the files. If
+  the relay is down, sharing waits and reconnects. Mods that [Modrinth](https://modrinth.com) has are recognised by
+  fingerprint, and your friend downloads those from there. Other mods come from your PC. Only accept codes from people
+  you trust: mods are programs.
+
+## Check a mod before you run it
+
+Open the **Scan** tab and drop in a `.jar`, a modpack or a folder, or press **Scan everything installed** to check
+every Token Vault instance plus the mod folders of other launchers on this PC (official launcher, Prism, MultiMC,
+Modrinth App, CurseForge, ATLauncher, GDLauncher and others). Nothing is installed or run while scanning.
+
+- Each file is read as data, never loaded. Token Vault looks for known Minecraft malware (such as fractureiser),
+  code that reads your sign-in, browser or Discord data, Discord webhooks, downloaded or hidden code, persistence
+  tricks and heavy obfuscation, and explains each finding in plain English with what to do about it.
+- With Modrinth comparison on, files are matched against the releases their authors published. A file that claims
+  to be a Modrinth mod but differs from the real release is flagged as a modified copy. Only file fingerprints and
+  mod ids are sent.
+- Every report lists files that need attention first, then changed, unknown and verified files. A clean scan
+  can't guarantee a mod is safe.
+- Token Vault remembers each instance's mods. If a mod file changes outside Token Vault, it warns you, and it
+  checks again before every launch. Known malware blocks the launch. Suspicious files can be quarantined and
+  restored later.
 
 ## How it protects you
 
@@ -87,9 +132,9 @@ Be clear about these before trusting it with an account you care about.
 
 Token Vault checks this repository's releases when it starts and every few hours. A new version downloads in the
 background and is installed only if it carries Token Vault's release signature. It runs the next time you open the
-app. You can turn this off under the gear.
+app. You can turn this off in **Settings**.
 
-Usage statistics are off unless you say yes during setup or under the gear. If you do, Token Vault sends anonymous
+Usage statistics are off unless you say yes during setup or in **Settings**. If you do, Token Vault sends anonymous
 events to PostHog: app and Windows version, which Minecraft version and loader you launch, and whether launches and
 joins work. Never your account, servers, mods or files. Searching Modrinth sends what you type, plus the instance's
 Minecraft version and loader, to Modrinth.
@@ -121,6 +166,7 @@ Screenshots in `docs/screenshots` are taken by CI, which runs the real app on Wi
 ## More
 
 - [docs/CRYPTOGRAPHY.md](docs/CRYPTOGRAPHY.md): design, threat model and analysis
+- [docs/SCANNER.md](docs/SCANNER.md): how the mod scanner works and what it can miss
 - [docs/ALLOWLIST.md](docs/ALLOWLIST.md): exactly which account requests the game may make
 - [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md): manual checks before a release
 - [docs/VALIDATION.md](docs/VALIDATION.md): what has been tested, and how

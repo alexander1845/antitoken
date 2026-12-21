@@ -73,10 +73,19 @@ public sealed class PackImporter(HttpClient http)
         foreach (string jar in jars)
         {
             string target = SafeFiles.Under(instance.Directory, "mods/" + SafeFiles.FileName(jar));
-            File.Delete(target); // removes anything (even a planted link) at that name
-            using var input = File.OpenRead(jar);
-            using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            input.CopyTo(output);
+            ModInfo.CheckInstall(instance, target);
+            if (Path.GetFullPath(jar).Equals(target, StringComparison.OrdinalIgnoreCase)) continue;
+            string part = target + "." + Guid.NewGuid().ToString("N") + ".part";
+            try
+            {
+                using (var input = File.OpenRead(jar))
+                using (var output = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    input.CopyTo(output);
+                File.Move(part, target, true);
+                instance.ModrinthFiles.Remove(Path.GetFileName(target));
+                instance.ModrinthHashes.Remove(Path.GetFileName(target));
+            }
+            finally { File.Delete(part); }
         }
     }
 
@@ -88,8 +97,10 @@ public sealed class PackImporter(HttpClient http)
             throw new UserVisibleException("Token Vault only installs .jar files from Modrinth's own servers.");
         Directory.CreateDirectory(instance.ModsDirectory);
         string target = SafeFiles.Under(instance.Directory, "mods/" + SafeFiles.FileName(file.FileName));
+        ModInfo.CheckInstall(instance, target);
         await DownloadAsync(file.Url, target, file.Size, file.Sha512, null, ct);
         instance.ModrinthFiles[Path.GetFileName(target)] = file.ProjectId;
+        instance.ModrinthHashes[Path.GetFileName(target)] = file.Sha512;
     }
 
     public static bool IsModFile(string path) => path.EndsWith(".jar", StringComparison.OrdinalIgnoreCase);
@@ -201,6 +212,10 @@ public sealed class PackImporter(HttpClient http)
         }, ct);
         await CopyTreeAsync(source, root + "overrides/", instance.Directory, false, ct);
         await CopyTreeAsync(source, root + "client-overrides/", instance.Directory, false, ct);
+        foreach (var d in downloads)
+            if (d.Sha512 is { Length: 128 } hash && ModrinthClient.IsCdn(d.Url) && IsModFile(d.Target) &&
+                string.Equals(Path.GetDirectoryName(d.Target), instance.ModsDirectory, StringComparison.OrdinalIgnoreCase))
+                instance.ModrinthHashes[Path.GetFileName(d.Target)] = hash;
     }
 
     // ---------- CurseForge (.zip with manifest.json)
@@ -317,10 +332,10 @@ public sealed class PackImporter(HttpClient http)
     private async Task SaveAsync(Stream input, string target, long limit, string? sha512, string? sha1, CancellationToken ct)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        string part = target + ".part";
+        string part = target + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {
-            await using (var output = new FileStream(part, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            await using (var output = new FileStream(part, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
             {
                 long size = await SafeFiles.CopyBoundedAsync(input, output, Math.Min(limit, SafeFiles.MaxPackBytes - Interlocked.Read(ref written)), ct);
                 if (Interlocked.Add(ref written, size) > SafeFiles.MaxPackBytes)

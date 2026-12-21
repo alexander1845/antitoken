@@ -35,7 +35,11 @@ public partial class App : Application
             args.Handled = true;
             Shutdown(2);
         };
-        if (IsDarkMode()) ApplyDarkPalette();
+        // Dark unless the player chose otherwise. Read before the first window so even the first launch never flashes light.
+        string theme = "dark";
+        try { theme = TokenVault.Core.Configuration.LoadOrDefault(TokenVault.Core.AppPaths.Config).Theme; }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.IO.InvalidDataException or System.Text.Json.JsonException) { }
+        ApplyTheme(theme);
         new MainWindow().Show();
     }
 
@@ -61,21 +65,30 @@ public partial class App : Application
             "Token Vault", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
-    public static bool IsDarkMode()
+    public static bool IsDark { get; private set; } = true;
+
+    public static bool WindowsUsesDarkMode()
     {
         using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        return key?.GetValue("AppsUseLightTheme") is int light && light == 0;
+        return key?.GetValue("AppsUseLightTheme") is not int light || light == 0;
     }
 
-    // Theme colours live in Themes/Light.xaml and Themes/Dark.xaml; styles reference them dynamically.
-    private void ApplyDarkPalette() =>
-        Resources.MergedDictionaries[0] = new ResourceDictionary { Source = new Uri("Themes/Dark.xaml", UriKind.Relative) };
+    // Theme colours live in Themes/Dark.xaml and Themes/Light.xaml; styles reference them dynamically, so switching
+    // takes effect at once in every open window.
+    public static void ApplyTheme(string theme)
+    {
+        bool dark = theme switch { "light" => false, "system" => WindowsUsesDarkMode(), _ => true };
+        if (Current is not { } app) return;
+        if (dark != IsDark)
+            app.Resources.MergedDictionaries[0] = new ResourceDictionary { Source = new Uri(dark ? "Themes/Dark.xaml" : "Themes/Light.xaml", UriKind.Relative) };
+        IsDark = dark;
+        foreach (Window window in app.Windows) MatchTitleBar(window);
+    }
 
-    // Dark title bar to match (Windows 10 2004+ / 11). Purely cosmetic.
+    // Title bar colours to match (Windows 10 2004+ / 11). Purely cosmetic.
     public static void MatchTitleBar(Window window)
     {
-        if (!IsDarkMode()) return;
-        int dark = 1;
+        int dark = IsDark ? 1 : 0;
         _ = DwmSetWindowAttribute(new WindowInteropHelper(window).EnsureHandle(), 20, ref dark, sizeof(int));
     }
 

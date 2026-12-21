@@ -49,13 +49,19 @@ public static class SafeFiles
     }
 
     // Resolves a pack-supplied relative path inside root, refusing traversal, device names and links.
-    public static string Under(string root, string relative)
+    internal static string[] CheckRelative(string relative)
     {
         string[] parts = relative.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0 || relative.StartsWith('/') || relative.StartsWith('\\') || parts.Any(p => p is "." or ".." || p.EndsWith(' ') || p.EndsWith('.') ||
             p.Any(c => c < 32 || "<>:\"|?*".Contains(c)) ||
             Regex.IsMatch(p, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
             throw new UserVisibleException("The pack contains an unsafe file name: " + relative);
+        return parts;
+    }
+
+    public static string Under(string root, string relative)
+    {
+        string[] parts = CheckRelative(relative);
         string target = Path.GetFullPath(Path.Combine([root, .. parts]));
         if (!target.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new UserVisibleException("A pack file would land outside its instance folder.");
