@@ -147,7 +147,8 @@ public partial class MainWindow
     {
         if (jars.Count == 0) return jars;
         Status(jars.Count == 1 ? $"Checking {Path.GetFileName(jars[0])}…" : $"Checking {jars.Count} mods…", 0);
-        var report = await Task.Run(() => ModScanner.ScanPathsAsync(jars, Scanner.Options(), CancellationToken.None));
+        var options = Scanner.Options(); // reads the settings on screen, so not inside Task.Run
+        var report = await Task.Run(() => ModScanner.ScanPathsAsync(jars, options, CancellationToken.None));
         _ = Task.Run(() => { try { ScanHistory.Save(report); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } });
         var malware = report.Files.Where(f => f.Verdict == Verdict.Malware && f.FullPath is not null).Select(f => f.FullPath!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (malware.Count > 0)
@@ -200,7 +201,8 @@ public partial class MainWindow
     {
         try
         {
-            var report = await Task.Run(() => ModScanner.ScanInstanceAsync(instance, Scanner.Options(), quick: false, CancellationToken.None));
+            var options = Scanner.Options(); // reads the settings on screen, so not inside Task.Run
+            var report = await Task.Run(() => ModScanner.ScanInstanceAsync(instance, options, quick: false, CancellationToken.None));
             ModBaseline.Accept(report, includeFlagged: false);
             report.Title = "Scan of the imported pack " + instance.Name;
             _ = Task.Run(() => { try { ScanHistory.Save(report); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } });
