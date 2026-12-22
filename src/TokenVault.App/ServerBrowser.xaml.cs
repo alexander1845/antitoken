@@ -60,12 +60,13 @@ public partial class ServerBrowser : UserControl
         try
         {
             var entry = ServerEntry.Parse(ServerAddress.Text);
-            if (settings.Servers.Any(s => s.Host.Equals(entry.Host, StringComparison.OrdinalIgnoreCase) && s.Port == entry.Port))
+            // Typing in one the game joined makes it the player's own choice (see JoinRules).
+            if (settings.Servers.Exists(s => s.SameAddress(entry) && !s.JoinedInGame))
             {
                 ShowError("This server is already on your list.");
                 return;
             }
-            if (SaveList([.. settings.Servers, entry]))
+            if (SaveList([.. settings.Servers.Where(s => !s.SameAddress(entry)), entry]))
             {
                 ServerAddress.Clear();
                 Status?.Invoke($"Added {entry.Host}");

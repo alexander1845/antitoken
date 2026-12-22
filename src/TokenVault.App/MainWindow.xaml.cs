@@ -138,7 +138,7 @@ public partial class MainWindow : Window
         telemetry.Track("app_started", new Dictionary<string, string>
         {
             ["protection"] = File.Exists(AppPaths.RefreshCache) ? (RefreshCache.Protection(AppPaths.RefreshCache).StartsWith("TPM") ? "tpm" : "dpapi") : "none",
-            ["confirm_joins"] = settings.ConfirmJoins ? "on" : "off", ["chat_signing"] = settings.AllowChatSigning ? "on" : "off",
+            ["chat_signing"] = settings.AllowChatSigning ? "on" : "off",
             ["clipboard"] = settings.AllowClipboard ? "on" : "off"
         });
         // Then look for updates now and every six hours while Token Vault is open.
@@ -267,7 +267,8 @@ public partial class MainWindow : Window
             launch.Protocol = await Task.Run(() => InstalledVersion.Protocol(clientJar, launch.MinecraftVersion));
             // Only the game's own processes may use the local server connections (not other programs or Windows users).
             var origin = new ConnectionOrigin();
-            await using var session = await Task.Run(() => VaultSession.StartAsync(launch, account, AppPaths.AuditLog, cts.Token, Observe, ApproveJoinAsync, origin));
+            await using var session = await Task.Run(() => VaultSession.StartAsync(launch, account, AppPaths.AuditLog, cts.Token, Observe,
+                server => Dispatcher.BeginInvoke(() => RememberServer(server)), origin));
             liveSession = session;
             RefreshSecurity();
             var game = sandbox;
@@ -277,6 +278,11 @@ public partial class MainWindow : Window
             if (join is not null) Log($"Joining {join.Name} as soon as Minecraft starts.");
             // The sandbox may not confine the mouse itself, so Token Vault holds it in the game window while it's captured.
             CursorLock? cursorLock = null;
+            var serverList = new ServerListState(instance.SharedServers, shared => Dispatcher.BeginInvoke(() =>
+            {
+                instance.SharedServers = shared;
+                try { InstanceStore.Save(instances); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }));
             int code;
             try
             {
@@ -285,7 +291,7 @@ public partial class MainWindow : Window
                     Log(line);
                     if (line.StartsWith("Starting Minecraft", StringComparison.Ordinal))
                         Dispatcher.BeginInvoke(() => LaunchPlaying(instance.Name, account.Profile.Name));
-                }, cts.Token, process =>
+                }, cts.Token, serverList, process =>
                 {
                     origin.Allow((client, server) => LoopbackPeers.OwnerOf(client, server) is int pid && process.Contains(pid));
                     cursorLock = CursorLock.Start(process);
@@ -1007,7 +1013,6 @@ public partial class MainWindow : Window
     private void RefreshSecurity()
     {
         bool? network = sandbox?.IsSetUp();
-        ConfirmJoinsSwitch.IsChecked = settings.ConfirmJoins;
         ClipboardSwitch.IsChecked = settings.AllowClipboard;
         ChatSigningSwitch.IsChecked = settings.AllowChatSigning;
         RememberSwitch.IsChecked = settings.RememberSignIn;
@@ -1021,14 +1026,6 @@ public partial class MainWindow : Window
         ActivityList.ItemsSource = activity.ToList();
         ActivityEmpty.Visibility = activity.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearActivityButton.Visibility = activity.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private void ConfirmJoins_Click(object sender, RoutedEventArgs e)
-    {
-        settings.ConfirmJoins = ConfirmJoinsSwitch.IsChecked == true;
-        TrySaveSettings();
-        RefreshSecurity();
-        Status(running is not null ? "Applies the next time you press Play" : settings.ConfirmJoins ? "Token Vault will ask before every join" : "Joins no longer need approval");
     }
 
     private void Clipboard_Click(object sender, RoutedEventArgs e)
@@ -1047,10 +1044,10 @@ public partial class MainWindow : Window
         Status(running is not null ? "Applies the next time you press Play" : settings.AllowChatSigning ? "Signed chat on" : "Signed chat off: the game won't get a chat-signing key");
     }
 
-    // Ends the live server connection. The game shows "connection lost"; the player can join again (with approval).
+    // Ends the live server connection. The game shows "connection lost"; it can't join another server until it is restarted.
     private void Disconnect_Click(object sender, RoutedEventArgs e)
     {
-        if (liveSession?.DisconnectActive() == true) Status("Disconnected from the server");
+        if (liveSession?.DisconnectActive() == true) Status("Disconnected. Restart Minecraft to join servers again.");
         ConnectionBar.Visibility = Visibility.Collapsed;
     }
 
@@ -1080,28 +1077,42 @@ public partial class MainWindow : Window
         RefreshHome();
     }
 
-    // Join approval runs in Token Vault's own window, where the sandboxed game can't click.
-    private Task<bool> ApproveJoinAsync(ServerEntry server, CancellationToken ct) =>
-        Dispatcher.InvokeAsync(() => JoinPrompt.AskAsync(server, identity?.Profile.Name ?? "you", ct)).Task.Unwrap();
+    // A server the player just joined from Minecraft. It goes on the list, so it's there next time.
+    private void RememberServer(ServerEntry server)
+    {
+        var next = settings.Clone();
+        try
+        {
+            if (!next.Remember(server)) { Log("The server list is full, so " + server.Address + " wasn't saved."); return; }
+            next.Save(AppPaths.Config);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { Log("Couldn't save " + server.Address + " to the server list."); return; }
+        settings.Servers = next.Servers;
+        ServersView.Initialize(settings);
+    }
 
     // Turns the vault's sanitized audit events, live or from its log, into plain-language activity.
     private ActivityItem? Interpret(string message, DateTimeOffset when)
     {
         string[] part = message.Split(':', 3);
-        string Server(string host) => settings.Servers.FirstOrDefault(s => s.Host == host)?.Name ?? host;
+        string Server(string host) => settings.Servers.FirstOrDefault(s => s.Address == host || s.Host == host)?.Name ?? host;
         // Three levels. Alert (red, counted in the title bar): something the game or another program did that the vault had
         // to stop. Notice (amber): a join that didn't work, or something to fix in how you join. Info: routine events.
         // Requests vanilla Minecraft makes on its own (blocklist, telemetry) are refused without a word.
         ActivityItem? item = (part[0], part.ElementAtOrDefault(1), part.ElementAtOrDefault(2)) switch
         {
-            ("broker", "authenticated", var host) => new("", Brush("Good"), $"Signed in to {Server(host!)}", "Token Vault made the connection. The game never saw your token."),
+            ("broker", "authenticated", var host) => new("", Brush("Good"), $"Joined {Server(host!)}", $"{host}. If that wasn't you, a mod did it: press Disconnect, or stop playing with that mod."),
+            // "approved" and "blocked" come from the logs of versions that asked before joining.
             ("broker", "approved", var host) => new("", Brush("Good"), $"You approved joining {Server(host!)}", "Approved in Token Vault's window."),
             ("broker", "blocked", var host) => new("", Brush("Warn"), $"Didn't join {Server(host!)}", "The join wasn't approved, so nothing was signed in. If you didn't start it, that's the vault doing its job."),
+            ("broker", "home", var host) => new("", Brush("Warn"), $"Didn't join {Server(host!)}", "It's on your own PC or home network. To play there, add it on the Servers tab first."),
+            ("broker", "stopped", var host) => new("", Brush("Warn"), $"Didn't join {Server(host!)}", "You pressed Disconnect. Restart Minecraft to join servers again."),
             ("broker", "failed", var rest) => new("", Brush("Warn"), $"Couldn't join {Server(rest!.Split(':')[0])}", "The server or the connection had a problem. The game's disconnect screen says why."),
             ("broker", "expired", var host) => new("", Brush("Warn"), $"Couldn't join {Server(host!)}", "This game session's sign-in ran out. Close Minecraft and press Play again."),
             ("broker", "ratelimited", var host) => new("", Brush("Warn"), $"Slow down on {Server(host!)}", "Lots of reconnects in a row. Wait a few seconds, then join again."),
-            ("http", _, "join-always-denied") => new("", Brush("Warn"), "Kept a sign-in inside the vault", "The game tried to sign in by itself. That's usually a server added inside Minecraft (add it on the Servers tab instead) or a mod's online feature, which won't work. Nothing was signed in."),
-            ("broker", "foreign", var host) => new("", Brush("Bad"), $"Turned away another program at {Server(host!)}", "Something that isn't Minecraft tried to use your sign-in.", Alert: true),
+            ("http", _, "join-always-denied") => new("", Brush("Warn"), "Kept a sign-in inside the vault", "The game tried to sign in by itself. That's usually a mod's online feature, which won't work here. Nothing was signed in."),
+            ("broker", "foreign", var host) => new("", Brush("Bad"), "Turned away another program", "Something that isn't Minecraft tried to use your sign-in.", Alert: true),
             ("broker", "busy", var host) => new("", Brush("Bad"), $"Turned away a second connection to {Server(host!)}", "One connection at a time. If you didn't just double-join, a mod tried to open another.", Alert: true),
             ("http", _, _) when VaultHistory.IsBlocked(message) =>
                 new("", Brush("Bad"), "Turned away an account change", "The game asked to change something on your account, like your name or skin. The vault doesn't allow that.", Alert: true),
@@ -1116,17 +1127,20 @@ public partial class MainWindow : Window
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Observe(message)); return; }
         string[] part = message.Split(':', 3);
-        string Server(string host) => settings.Servers.FirstOrDefault(s => s.Host == host)?.Name ?? host;
+        string Server(string host) => settings.Servers.FirstOrDefault(s => s.Address == host || s.Host == host)?.Name ?? host;
         var item = Interpret(message, DateTimeOffset.UtcNow);
         if ((part[0], part.ElementAtOrDefault(1)) is ("broker", "connected") && part.ElementAtOrDefault(2) is { } live)
         {
             ConnectionText.Text = $"Signed in to {Server(live)} as {identity?.Profile.Name ?? "you"}. Didn't join this yourself, or something looks wrong? Disconnect.";
             ConnectionBar.Visibility = Visibility.Visible;
+            // The address, not the saved name: that is what tells the player where they are.
+            Log($"Joined {live}");
+            JoinNotice.Show(live);
         }
         if ((part[0], part.ElementAtOrDefault(1)) is ("broker", "disconnected")) ConnectionBar.Visibility = Visibility.Collapsed;
         string? statistic = (part[0], part.ElementAtOrDefault(1)) switch
         {
-            ("broker", "approved") => "join_approved", ("broker", "blocked") => "join_blocked", ("broker", "failed") => "join_failed",
+            ("broker", "home") => "join_blocked", ("broker", "failed") => "join_failed",
             ("broker", "foreign") => "join_refused_foreign", _ => null
         };
         if (statistic is not null) telemetry.Track(statistic);

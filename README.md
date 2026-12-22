@@ -38,8 +38,9 @@ loader, and installs what they need (Fabric API, for example) along with them. Y
 whole modpack onto the window. Modrinth (`.mrpack`), CurseForge, Prism and MultiMC exports and ordinary archives
 all work, and each pack becomes its own instance with the right version and loader.
 
-Add your servers on the **Servers** tab. They show up in Minecraft's multiplayer list, and the tab shows who's
-online. The home page shows them too; **Join** starts the game straight into that server ([details](docs/SERVERS.md)).
+To play on a server, add it in Minecraft as usual (**Multiplayer → Add Server**) and join it. A small notification shows
+where you joined, and Token Vault remembers the server. It shows up on the **Servers** tab and the home page with who's
+online, and **Join** there starts the game straight into it ([details](docs/SERVERS.md)).
 
 Handy extras: right-click an instance (or use **⋯** next to Play) to edit, duplicate, open its folder or delete it;
 `Ctrl+H` goes home, `Ctrl+1`–`Ctrl+5` switch tabs, `Ctrl+N` makes a new instance, `Ctrl+F` searches, `F2` edits and
@@ -98,8 +99,8 @@ answers a short fixed list of requests and refuses the rest, including name and 
 
 **Token Vault does the server sign-in.** The game connects to Token Vault, which signs in to the real server and
 passes the game traffic through. The secret that ties a sign-in to one connection is made and kept by Token Vault,
-so a mod can't ask it to sign in somewhere else. Only the game's own process can use these connections, and
-before each join Token Vault asks you in its own window, which the game can't click.
+so a mod never gets a sign-in it can keep and use later. Only the game's own process can use these connections, one at
+a time. Every join shows a notification and is kept under **Settings → Activity**.
 
 **The sandbox.** Minecraft runs in an AppContainer, the same kind of Windows sandbox browsers and Store apps use.
 It can't open your documents, your browser's data or other launchers' saved sign-ins, can't read Token Vault's
@@ -115,13 +116,15 @@ The details, including the threat model and the cryptography, are in [docs/CRYPT
 
 Be clear about these before trusting it with an account you care about.
 
+- **A bad mod can join a server as you while you play.** Joins aren't confirmed, so watch for a notification you didn't
+  expect and press **Disconnect**. That also stops further joins until you restart the game.
 - **While you're on a server, a bad mod is in control of that connection.** It can chat, trade, give items away or
   quietly hand the connection to someone else, who plays as you there until you disconnect. Anything done in that
   time can stick. If something looks wrong, press **Disconnect** at the top of Token Vault. What a mod can't do is
   sign in as you later.
 - **Signed chat.** On Minecraft 1.19 and newer, the game needs a chat-signing key, and a mod can copy it and sign
   chat as you for about two days. Turn signed chat off under **Settings → Advanced** if your servers don't require it.
-- **Servers you add** are trusted to be what they say. A malicious one can pass your sign-in on to a different server.
+- **Servers you join** are trusted to be what they say. A malicious one can pass your sign-in on to a different server.
 - **Malware already on your PC** that runs as you (outside the sandbox) can read whatever you can.
 - **Other launchers** don't protect you. Play these mods in Token Vault.
 - **Realms and server transfers** don't work, since both need the game to sign in by itself.

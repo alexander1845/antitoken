@@ -163,7 +163,6 @@ public partial class MainWindow
             _ when ready == false => ("Finish setup", "Needed before you play", "Warn", HomeLink.Setup),
             _ when liveSession is not null => ("Guarding your login", "While you play", "Good", HomeLink.Activity),
             _ when settings.AllowClipboard => ("Clipboard is shared", "Mods can read it", "Warn", HomeLink.Protection),
-            _ when !settings.ConfirmJoins => ("Joins aren't confirmed", "You won't be asked", "Warn", HomeLink.Protection),
             _ when !settings.ScanBeforePlay => ("Mod checks are off", "Bad mods won't be caught", "Warn", HomeLink.Scan),
             _ when !saved => ("Not signed in", "Sign in to play", "Quiet", HomeLink.SignIn),
             _ => ("Login protected", "Hidden from every mod", "Good", HomeLink.Protection)

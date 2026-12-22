@@ -11,8 +11,9 @@ public sealed class Configuration
     public bool UseDeviceCode { get; set; }
     public int OAuthPort { get; set; } = 25597;
     public int HttpsPort { get; set; } = 25599;
-    // The only servers Token Vault will sign in to. Each gets its own local port per session.
+    // The servers the player added in Token Vault or has joined from Minecraft.
     public List<ServerEntry> Servers { get; set; } = [];
+    public const int MaxServers = 100;
     // Token Vault's own game install (versions/, libraries/, assets/, runtime/). Fixed, never the official launcher's
     // .minecraft (whose root holds that launcher's sign-in files), and not persisted, so old settings can't move it.
     [JsonIgnore] public string MinecraftDirectory { get; set; } = Path.Combine(AppPaths.GameRoot, "Minecraft");
@@ -21,8 +22,6 @@ public sealed class Configuration
     public int MemoryMb { get; set; } = 4096;
     public int SessionMinutes { get; set; } = 240;
     public bool AllowClipboard { get; set; }
-    // Ask in Token Vault's window before every server join, so a mod can't quietly join as you.
-    public bool ConfirmJoins { get; set; } = true;
     // Serve the 1.19+ chat-signing key to the game. Many servers (vanilla's default "enforce-secure-profile") require it,
     // but any mod can copy the key and sign chat as you until it expires (about two days). Off: unsigned chat only.
     public bool AllowChatSigning { get; set; } = true;
@@ -99,7 +98,7 @@ public sealed class Configuration
         if (!IsVersionId(MinecraftVersion) || !IsVersionId(Profile)) throw new InvalidDataException("Invalid Minecraft version.");
         if (new[] { HttpsPort, OAuthPort }.Any(p => p is < 1024 or > 65535) || HttpsPort == OAuthPort)
             throw new InvalidDataException("Use two distinct ports in 1024..65535.");
-        if (Servers.Count > 32) throw new InvalidDataException("Too many servers.");
+        if (Servers.Count > MaxServers) throw new InvalidDataException("Too many servers.");
         foreach (var server in Servers) server.Validate();
         if (SessionMinutes is < 1 or > 1440 || MemoryMb is < 512 or > 65536)
             throw new InvalidDataException("Invalid session duration or memory size.");
@@ -111,14 +110,32 @@ public sealed class Configuration
             throw new InvalidDataException("That isn't a Microsoft app ID. Leave it empty to use the built-in one.");
     }
 
+    // Adds a server the player joined, or updates the one with the same address. False: the list is full.
+    public bool Remember(ServerEntry server)
+    {
+        server.Validate();
+        int index = Servers.FindIndex(server.SameAddress);
+        if (index < 0 && Servers.Count >= MaxServers) return false;
+        List<ServerEntry> next = [.. Servers];
+        if (index < 0) next.Add(server);
+        else next[index] = server;
+        Servers = next;
+        return true;
+    }
+
     public static string Expand(string path) => Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
 }
 
-public sealed record ServerEntry(string Name, string Host, int Port = 25565)
+// JoinedInGame: saved because the game joined it. Not typed into Token Vault by the player (see JoinRules).
+public sealed record ServerEntry(string Name, string Host, int Port = 25565, bool JoinedInGame = false)
 {
+    // As a player would type it.
+    [JsonIgnore] public string Address => Port == 25565 ? Host : $"{Host}:{Port}";
+    public bool SameAddress(ServerEntry other) => Port == other.Port && Host.Equals(other.Host, StringComparison.OrdinalIgnoreCase);
+
     public void Validate()
     {
-        if (Port is < 1 or > 65535 || Host.Length is < 1 or > 253 || Name.Length > 64 ||
+        if (Port is < 1 or > 65535 || Host.Length is < 1 or > 253 || Name.Length > 253 /* often the address */ ||
             Host.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch) || ch is '/' or '\\' or '@' or ':') || Name.Any(char.IsControl))
             throw new InvalidDataException("Invalid server address.");
     }
@@ -128,18 +145,36 @@ public sealed record ServerEntry(string Name, string Host, int Port = 25565)
     {
         text = text.Trim();
         string host = text;
-        int port = 25565;
-        int colon = text.IndexOf(':');
+        int port = 25565, colon = text.IndexOf(':');
         if (colon >= 0)
         {
             host = text[..colon];
             if (!int.TryParse(text[(colon + 1)..], System.Globalization.NumberStyles.None, null, out port))
                 throw new InvalidDataException("Use an address like play.example.net or play.example.net:25565.");
         }
-        var entry = new ServerEntry(string.IsNullOrWhiteSpace(name) ? host : name.Trim(), host.ToLowerInvariant(), port);
+        try { host = new System.Globalization.IdnMapping().GetAscii(host.ToLowerInvariant()); } // as the game does
+        catch (ArgumentException) { throw new InvalidDataException("Invalid server address."); }
+        var entry = FromGame(host, port) ?? throw new InvalidDataException("Invalid server address.");
+        if (!string.IsNullOrWhiteSpace(name)) entry = entry with { Name = name.Trim() };
         entry.Validate();
         return entry;
     }
+
+    // An address the game asked for. Any mod can send one, so it is held to plain host names and IPv4 addresses: no spaces,
+    // control characters, option-like names or look-alike letters (those arrive as "xn--"). The name is always the address
+    // itself, never a label the game chose. null: not usable.
+    public static ServerEntry? FromGame(string host, int port)
+    {
+        host = host.ToLowerInvariant();
+        if (host.EndsWith('.')) host = host[..^1];
+        if (port is < 1 or > 65535 || host.Length is < 1 or > 253 || !GameHost.IsMatch(host)) return null;
+        // "127.1" and "2130706433" are also IPv4 addresses. Show the address they really mean.
+        if (System.Net.IPAddress.TryParse(host, out var address)) host = address.ToString();
+        return new ServerEntry(host, host, port);
+    }
+
+    private static readonly Regex GameHost = new(@"\A[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*\z",
+        RegexOptions.CultureInvariant);
 }
 
 // Fixed per-user locations. Data is private to the Windows user and never granted to the game sandbox.
@@ -172,8 +207,7 @@ public static class AppPaths
 
 public sealed record PlayerProfile(string Id, string Name);
 
-public sealed record LocalServer(string Name, int Port);
-
+// GatewayPort: the local port every server connection of the game goes to (see GameRoute and ConnectionBroker).
 // Deliberately contains no real credential, upstream secret, or encryption key.
 public sealed record SessionDescriptor(PlayerProfile Profile, string FakeToken, string CertificateDer,
-    int HttpsPort, IReadOnlyList<LocalServer> Servers, string MinecraftVersion, DateTimeOffset ExpiresAt);
+    int HttpsPort, int GatewayPort, string MinecraftVersion, DateTimeOffset ExpiresAt);

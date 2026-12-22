@@ -9,6 +9,7 @@ using System; using System.Runtime.InteropServices;
 public static class Win {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 }
 '@
 New-Item -ItemType Directory -Force $OutDir | Out-Null
@@ -139,6 +140,23 @@ function Add-SampleLibrary {
 function Step([string]$What, [scriptblock]$Action) {
     try { & $Action } catch { $failures.Add("${What}: $($_.Exception.Message)"); Write-Host "::warning::${What}: $($_.Exception.Message)" }
 }
+# The notification after joining a server, with a made-up server. It must not take the focus, and closes by itself.
+function Show-Notice([string]$Theme, [string]$Shot) {
+    $before = [Win]::GetForegroundWindow()
+    $script:proc = Start-Process -FilePath $Exe -ArgumentList '--preview-notice', $Theme -PassThru
+    for ($i = 0; $i -lt 300 -and $script:proc.MainWindowHandle -eq 0; $i++) {
+        if ($script:proc.HasExited) { throw 'The notification closed at once.' }
+        Start-Sleep -Milliseconds 100; $script:proc.Refresh()
+    }
+    $took = [Win]::GetForegroundWindow() -eq $script:proc.MainWindowHandle -and $before -ne $script:proc.MainWindowHandle
+    $script:window = $A::FromHandle($script:proc.MainWindowHandle)
+    Save-Shot $Shot
+    if (-not $script:proc.WaitForExit(15000)) { $script:proc.Kill(); throw "The notification didn't close." }
+    if ($took) { throw 'The notification took the focus.' }
+}
+Step 'joined'       { Show-Notice 'dark' '26-joined-notice' }
+Step 'joined light' { Show-Notice 'light' '27-joined-notice-light' }
+
 # ---- Dark theme (the default, whatever Windows uses), first run
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme 1 -Type DWord -Force
 Start-App

@@ -18,10 +18,16 @@ if (args.Length == 2 && args[0] == "--probe-fixture")
     await ProbeFixture(args[1]);
     return 0;
 }
+// Patches a real Netty JAR for scripts/test-game-route.sh, which then runs it.
+if (args.Length == 4 && args[0] == "--route-fixture")
+{
+    Console.WriteLine(GameRoute.Apply(args[1], args[2], int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture)) ?? throw new Exception("Not Netty's transport."));
+    return 0;
+}
 if (args.Length == 2 && args[0] == "--resolve-fixture")
 {
     var config = new Configuration { MinecraftDirectory = args[1], GameDirectory = args[1], ModsDirectory = Path.Combine(args[1], "mods") };
-    var descriptor = new SessionDescriptor(Profile(), FakeToken.Create(Profile(), DateTimeOffset.UtcNow.AddHours(1)), "", 25599, [], "26.1.2", DateTimeOffset.UtcNow.AddHours(1));
+    var descriptor = new SessionDescriptor(Profile(), FakeToken.Create(Profile(), DateTimeOffset.UtcNow.AddHours(1)), "", 25599, 25600, "26.1.2", DateTimeOffset.UtcNow.AddHours(1));
     string temp = Path.Combine(Path.GetTempPath(), "vault-resolve-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temp);
     try
     {
@@ -48,7 +54,9 @@ var tests = new (string Name, Func<Task> Run)[]
     ("offline upstream refusal before gameplay", OfflineTests),
     ("sandbox folder policy, command-line quoting and Java truststore format", SandboxTests),
     ("server list file, server addresses, pack detection and pack path safety", PackTests),
-    ("join approval and one connection at a time", ApprovalTests),
+    ("one connection at a time", BusyTests),
+    ("joining servers added in Minecraft: hostile input, home network, disconnect, list, routing", JoiningTests.Run),
+    ("server status and quick play", ServerBrowserTests.Run),
     ("broker hardening: game-only connections, join deadline, shared reconnect limit, disconnect", BrokerHardeningTests),
     ("API: wrong-token guesses rate-limited, chat signing can be turned off", ApiHardeningTests),
     ("batched AES-CFB8 matches the byte-by-byte definition", Cfb8BatchTests),
@@ -71,6 +79,7 @@ foreach (var test in tests)
 Console.WriteLine($"{tests.Length - failures}/{tests.Length} test groups passed. Real Microsoft/Mojang login and Windows isolation are separate acceptance gates.");
 return failures == 0 ? 0 : 1;
 
+static JoinRules Saved(ServerEntry server) => new([server]);
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 static async Task Throws<T>(Func<Task> action) where T : Exception
 {
@@ -302,12 +311,12 @@ static async Task BrokerTests()
     var local = new TcpListener(IPAddress.Loopback, 0); local.Start();
     using var game = new TcpClient { NoDelay = true }; await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
     using var brokerSocket = await local.AcceptTcpClientAsync(ct); brokerSocket.NoDelay = true; // as the real broker does
-    var broker = new ConnectionBroker(new ServerEntry("test", "127.0.0.1", remotePort), Profile(), auth, _ => { });
+    var broker = new ConnectionBroker(Saved(new("test", "127.0.0.1", remotePort)), Profile(), auth, _ => { });
     Task relay = broker.HandleAsync(brokerSocket.GetStream(), ct);
     try
     {
         Stream stream = game.GetStream();
-        await PacketIO.WriteAsync(stream, PacketIO.Handshake("attacker.invalid", 1234, 2), -1, ct);
+        await PacketIO.WriteAsync(stream, PacketIO.Handshake("127.0.0.1", remotePort, 2), -1, ct);
         await PacketIO.WriteAsync(stream, PacketIO.LoginStart(Profile()), -1, ct);
         byte[] compression = await PacketIO.ReadAsync(stream, -1, ct);
         Check(compression[0] == 3, "JVM was exposed to upstream encryption request.");
@@ -349,11 +358,11 @@ static async Task ServerListPingTests(CancellationToken ct)
         }, ct);
         using var game = new TcpClient { NoDelay = true }; await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
         using var brokerSocket = await local.AcceptTcpClientAsync(ct);
-        var broker = new ConnectionBroker(new ServerEntry("test", "127.0.0.1", ((IPEndPoint)upstream.LocalEndpoint).Port), Profile(),
+        var broker = new ConnectionBroker(Saved(new("test", "127.0.0.1", ((IPEndPoint)upstream.LocalEndpoint).Port)), Profile(),
             new MockAuthenticator(new TaskCompletionSource<string>()), _ => { });
         Task handling = broker.HandleAsync(brokerSocket.GetStream(), ct);
         Stream stream = game.GetStream();
-        await PacketIO.WriteAsync(stream, PacketIO.Handshake("localhost", 1, 1), -1, ct);
+        await PacketIO.WriteAsync(stream, PacketIO.Handshake("127.0.0.1", ((IPEndPoint)upstream.LocalEndpoint).Port, 1), -1, ct);
         await PacketIO.WriteAsync(stream, [0], -1, ct);
         Check(Encoding.UTF8.GetString(await PacketIO.ReadAsync(stream, -1, ct)).Contains("real server"), "Server list didn't show the server's own status.");
         byte[] ping = [1, 1, 2, 3, 4, 5, 6, 7, 8];
@@ -409,11 +418,11 @@ static async Task OfflineTests()
     using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
     using var accepted = await local.AcceptTcpClientAsync(ct);
     var auth = new MockAuthenticator(new TaskCompletionSource<string>());
-    var broker = new ConnectionBroker(new ServerEntry("test", "127.0.0.1", ((IPEndPoint)remote.LocalEndpoint).Port), Profile(), auth, _ => { });
+    var broker = new ConnectionBroker(Saved(new("test", "127.0.0.1", ((IPEndPoint)remote.LocalEndpoint).Port)), Profile(), auth, _ => { });
     Task handling = broker.HandleAsync(accepted.GetStream(), ct);
     try
     {
-        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("localhost", 1, 2), -1, ct);
+        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("127.0.0.1", ((IPEndPoint)remote.LocalEndpoint).Port, 2), -1, ct);
         await PacketIO.WriteAsync(game.GetStream(), PacketIO.LoginStart(Profile()), -1, ct);
         using var server = await remote.AcceptTcpClientAsync(ct);
         await PacketIO.ReadAsync(server.GetStream(), -1, ct); await PacketIO.ReadAsync(server.GetStream(), -1, ct);
@@ -588,19 +597,12 @@ static Task PackTests()
         try { bad.Validate(); throw new Exception("Invalid appearance settings were accepted."); }
         catch (InvalidDataException) { }
     }
-    // Quick play: the game is pointed at the chosen server's local broker, by launch order, never by name alone.
-    var quick = new List<ServerEntry> { new("Alpha", "a.example.net"), new("Beta", "b.example.net", 25570) };
-    LocalServer[] local = [new("Alpha", 50001), new("Beta", 50002)];
-    Check(ServersFile.QuickPlayArguments(quick, local, quick[1], 770).SequenceEqual(["--quickPlayMultiplayer", "127.0.0.1:50002"]), "1.20+ quick play arguments.");
-    Check(ServersFile.QuickPlayArguments(quick, local, quick[0], 760).SequenceEqual(["--server", "127.0.0.1", "--port", "50001"]), "Legacy server arguments.");
-    try { ServersFile.QuickPlayArguments(quick, local, new("Gamma", "c.example.net"), 770); throw new Exception("Unknown server accepted."); }
-    catch (UserVisibleException) { }
-    // servers.dat: uncompressed NBT {servers: [{name, ip}]} pointing at local brokers.
-    byte[] nbt = ServersFile.Create([new LocalServer("My Server", 50123)]);
+    // servers.dat: uncompressed NBT {servers: [{name, ip}]} with the servers' real addresses.
+    byte[] nbt = ServersFile.Create([new ServerEntry("My Server", "a.example.net", 25570)]);
     byte[] expected = [10, 0, 0, 9, 0, 7, .. "servers"u8, 10, 0, 0, 0, 1,
-        8, 0, 4, .. "name"u8, 0, 9, .. "My Server"u8, 8, 0, 2, .. "ip"u8, 0, 15, .. "127.0.0.1:50123"u8, 0, 0];
+        8, 0, 4, .. "name"u8, 0, 9, .. "My Server"u8, 8, 0, 2, .. "ip"u8, 0, 19, .. "a.example.net:25570"u8, 0, 0];
     Check(nbt.SequenceEqual(expected), "servers.dat encoding mismatch.");
-    Check(ServersFile.Create([new LocalServer("é", 1)]).AsSpan().IndexOf(new byte[] { 0, 2, 0xC3, 0xA9 }) > 0, "Modified UTF-8 mismatch.");
+    Check(ServersFile.Create([new ServerEntry("é", "a.example.net")]).AsSpan().IndexOf(new byte[] { 0, 2, 0xC3, 0xA9 }) > 0, "Modified UTF-8 mismatch.");
 
     var parsed = ServerEntry.Parse(" Play.Example.net:25566 ");
     Check(parsed.Host == "play.example.net" && parsed.Port == 25566, "Server address parse failed.");
@@ -652,42 +654,21 @@ static Task PackTests()
     return Task.CompletedTask;
 }
 
-static async Task ApprovalTests()
+static async Task BusyTests()
 {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)); var ct = timeout.Token;
     var events = new List<string>();
-    async Task<(byte[] Reply, Task Handling, MockAuthenticator Auth)> Attempt(JoinApproval? approve, BrokerGate? slot)
-    {
-        var local = new TcpListener(IPAddress.Loopback, 0); local.Start();
-        var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
-        var accepted = await local.AcceptTcpClientAsync(ct); local.Stop();
-        var auth = new MockAuthenticator(new TaskCompletionSource<string>());
-        // Port 9 (discard) on loopback: an approved join would try to connect here; a blocked one never does.
-        var broker = new ConnectionBroker(new ServerEntry("Hypixel", "127.0.0.1", 9), Profile(), auth, events.Add, approve, slot);
-        Task handling = broker.HandleAsync(accepted.GetStream(), ct);
-        _ = handling.ContinueWith(_ => accepted.Dispose(), TaskScheduler.Default); // the game sees the socket close
-        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("mc.hypixel.net", 25565, 2), -1, ct);
-        try { await PacketIO.WriteAsync(game.GetStream(), PacketIO.LoginStart(Profile()), -1, ct); }
-        catch (IOException) { } // a refused connection may already be closed
-        byte[] reply = [];
-        try { reply = await PacketIO.ReadAsync(game.GetStream(), -1, ct); } catch (Exception ex) when (ex is IOException or EndOfStreamException) { }
-        return (reply, handling, auth);
-    }
-
-    // A join the player didn't approve gets a disconnect message and never reaches the authenticator.
-    var asked = new List<string>();
-    var blocked = await Attempt((server, _) => { asked.Add(server.Name); return Task.FromResult(false); }, null);
-    await blocked.Handling;
-    Check(asked.SequenceEqual(new[] { "Hypixel" }), "Player was not asked before joining.");
-    Check(blocked.Reply.Length > 0 && blocked.Reply[0] == 0, "Blocked join did not get a disconnect message.");
-    Check(blocked.Auth.Calls == 0 && events.Contains("broker:blocked:127.0.0.1"), "Blocked join reached authentication.");
-
-    // While a connection holds the shared slot, any other connection (any server) is refused before approval or login.
+    // While a connection holds the shared slot, any other connection (any server) is refused before any lookup or login.
     var slot = new BrokerGate(); Check(slot.TryEnter(), "Gate not free.");
-    bool approvalAsked = false;
-    var busy = await Attempt((_, _) => { approvalAsked = true; return Task.FromResult(true); }, slot);
-    await Throws<InvalidOperationException>(() => busy.Handling);
-    Check(!approvalAsked && busy.Auth.Calls == 0 && events.Contains("broker:busy:127.0.0.1"), "Second connection was not refused.");
+    var local = new TcpListener(IPAddress.Loopback, 0); local.Start();
+    using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
+    using var accepted = await local.AcceptTcpClientAsync(ct); local.Stop();
+    var auth = new MockAuthenticator(new TaskCompletionSource<string>());
+    var broker = new ConnectionBroker(Saved(new("Hypixel", "127.0.0.1", 9)), Profile(), auth, events.Add, slot);
+    Task handling = broker.HandleAsync(accepted.GetStream(), ct);
+    await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("127.0.0.1", 9, 2), -1, ct);
+    await Throws<InvalidOperationException>(() => handling);
+    Check(auth.Calls == 0 && events.Contains("broker:busy:127.0.0.1"), "Second connection was not refused.");
 }
 
 // A minimal online-mode server: encryption, login success, then sends `fill` bytes forever (or until closed).
@@ -716,7 +697,7 @@ static async Task<TcpClient> Join(int brokerPort, CancellationToken ct)
     var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, brokerPort, ct);
     try
     {
-        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("ignored", 1, 2), -1, ct);
+        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("127.0.0.1", 9, 2), -1, ct);
         await PacketIO.WriteAsync(game.GetStream(), PacketIO.LoginStart(Profile()), -1, ct);
     }
     catch (Exception ex) when (ex is IOException or InvalidOperationException) { } // a refused connection may already be closed
@@ -740,14 +721,14 @@ static async Task BrokerHardeningTests()
     var auth = new MockAuthenticator(new TaskCompletionSource<string>());
     var listener = ConnectionBroker.Listen(); int port = ((IPEndPoint)listener.LocalEndpoint).Port;
     using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-    Task running = new ConnectionBroker(new ServerEntry("x", "127.0.0.1", 9), Profile(), auth, e => { lock (events) events.Add(e); }, null, null, 775, origin).RunAsync(listener, stop.Token);
+    Task running = new ConnectionBroker(Saved(new("x", "127.0.0.1", 9)), Profile(), auth, e => { lock (events) events.Add(e); }, null, 775, origin).RunAsync(listener, stop.Token);
     using (var foreign = await Join(port, ct))
     {
         int read = 0;
         try { read = await foreign.GetStream().ReadAsync(new byte[16], ct); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
         Check(read == 0 && auth.Calls == 0, "A connection from outside the game was served.");
     }
-    lock (events) Check(events.Contains("broker:foreign:127.0.0.1"), "Foreign connection not reported.");
+    lock (events) Check(events.Contains("broker:foreign:game"), "Foreign connection not reported.");
     // Once the check recognises the caller (in the app: a process in the game's job), it is served.
     IPEndPoint? seen = null;
     origin.Allow((client, server) => { seen = client; return server.Port == port; });
@@ -761,13 +742,13 @@ static async Task BrokerHardeningTests()
     // 2. After the session's sign-in expires, no new sign-in happens and the game is told why.
     var local = new TcpListener(IPAddress.Loopback, 0); local.Start();
     var expiredAuth = new MockAuthenticator(new TaskCompletionSource<string>());
-    var expired = new ConnectionBroker(new ServerEntry("x", "127.0.0.1", 9), Profile(), expiredAuth, _ => { }, null, null, 775, null, DateTimeOffset.UtcNow.AddMinutes(-1));
+    var expired = new ConnectionBroker(Saved(new("x", "127.0.0.1", 9)), Profile(), expiredAuth, _ => { }, null, 775, null, DateTimeOffset.UtcNow.AddMinutes(-1));
     using (var game = new TcpClient())
     {
         await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
         using var accepted = await local.AcceptTcpClientAsync(ct);
         Task handling = expired.HandleAsync(accepted.GetStream(), ct);
-        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("x", 1, 2), -1, ct);
+        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("127.0.0.1", 9, 2), -1, ct);
         await PacketIO.WriteAsync(game.GetStream(), PacketIO.LoginStart(Profile()), -1, ct);
         Check((await DisconnectText(game.GetStream(), ct)).Contains("expired", StringComparison.Ordinal) && expiredAuth.Calls == 0, "Expired session signed in.");
         await handling;
@@ -780,14 +761,14 @@ static async Task BrokerHardeningTests()
         using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
         using var accepted = await local.AcceptTcpClientAsync(ct);
         Task handling = broker.HandleAsync(accepted.GetStream(), ct);
-        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("x", 1, 2), -1, ct);
+        await PacketIO.WriteAsync(game.GetStream(), PacketIO.Handshake("127.0.0.1", 9, 2), -1, ct);
         await PacketIO.WriteAsync(game.GetStream(), PacketIO.LoginStart(Profile()), -1, ct);
         string text = await DisconnectText(game.GetStream(), ct);
         try { await handling; } catch (Exception) { }
         return text;
     }
-    await Attempt(new ConnectionBroker(new ServerEntry("a", "127.0.0.1", 9), Profile(), new MockAuthenticator(new()), _ => { }, null, gate));
-    Check((await Attempt(new ConnectionBroker(new ServerEntry("b", "127.0.0.1", 9), Profile(), new MockAuthenticator(new()), _ => { }, null, gate)))
+    await Attempt(new ConnectionBroker(Saved(new("a", "127.0.0.1", 9)), Profile(), new MockAuthenticator(new()), _ => { }, gate));
+    Check((await Attempt(new ConnectionBroker(Saved(new("b", "127.0.0.1", 9)), Profile(), new MockAuthenticator(new()), _ => { }, gate)))
         .Contains("too quickly", StringComparison.Ordinal), "Reconnect limit is per server, not shared.");
 
     // 4. A live connection keeps running until the player presses Disconnect.
@@ -796,20 +777,20 @@ static async Task BrokerHardeningTests()
     var (remotePort, serverDone) = MockOnlineServer(remote, serverStop.Token);
     var liveGate = new BrokerGate();
     var liveEvents = new List<string>();
-    var live = new ConnectionBroker(new ServerEntry("x", "127.0.0.1", remotePort), Profile(), new MockAuthenticator(new()), e => { lock (liveEvents) liveEvents.Add(e); }, null, liveGate);
+    var live = new ConnectionBroker(Saved(new("x", "127.0.0.1", remotePort)), Profile(), new MockAuthenticator(new()), e => { lock (liveEvents) liveEvents.Add(e); }, liveGate);
     using (var game = new TcpClient())
     {
         await game.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)local.LocalEndpoint).Port, ct);
         using var accepted = await local.AcceptTcpClientAsync(ct);
         Task handling = live.HandleAsync(accepted.GetStream(), ct);
         var gs = game.GetStream();
-        await PacketIO.WriteAsync(gs, PacketIO.Handshake("x", 1, 2), -1, ct);
+        await PacketIO.WriteAsync(gs, PacketIO.Handshake("127.0.0.1", remotePort, 2), -1, ct);
         await PacketIO.WriteAsync(gs, PacketIO.LoginStart(Profile()), -1, ct);
         Check((await PacketIO.ReadAsync(gs, -1, ct))[0] == 2, "Login success missing.");
         await PacketIO.WriteAsync(gs, [3], -1, ct);
         await PacketIO.ReadAsync(gs, -1, ct);
-        lock (liveEvents) Check(liveEvents.Contains("broker:connected:127.0.0.1"), "Live connection not reported.");
-        Check(liveGate.DisconnectActive(), "Disconnect found no live connection.");
+        lock (liveEvents) Check(liveEvents.Contains($"broker:connected:127.0.0.1:{remotePort}"), "Live connection not reported.");
+        Check(liveGate.DisconnectActive() && liveGate.Stopped, "Disconnect found no live connection.");
         await handling.WaitAsync(TimeSpan.FromSeconds(5), ct);
         lock (liveEvents) Check(liveEvents.Contains("broker:disconnected:127.0.0.1"), "Disconnect not reported.");
         Check(!liveGate.DisconnectActive(), "Connection still marked live.");
@@ -1022,7 +1003,7 @@ static Task TelemetryTests()
     foreach (var (name, props2) in new (string, Dictionary<string, string>?)[]
     {
         ("anything_else", null), ("game_launched", new() { ["username"] = "VaultTester" }), ("game_launched", new() { ["loader"] = "a@b.c" }),
-        ("join_approved", new() { ["source"] = "play.example.net:25565" })
+        ("join_failed", new() { ["source"] = "play.example.net:25565" })
     })
         try { Telemetry.Payload(name, props2, "phc_test", id, "1", "1", DateTimeOffset.UnixEpoch); throw new Exception("Statistics accepted: " + name); }
         catch (ArgumentException) { }

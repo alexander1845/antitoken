@@ -13,6 +13,13 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Only shows the notification with a made-up server, for the screenshots in CI. No game, account or connection.
+        if (e.Args is ["--preview-notice", var look])
+        {
+            ApplyTheme(look);
+            JoinNotice.Show("play.example.net");
+            return;
+        }
         // One vault per Windows session: the local ports and the sandbox profile are shared.
         single = new Mutex(initiallyOwned: true, @"Local\TokenVault.App", out bool first);
         // Restarted by the updater: the previous copy is still closing, so wait for it instead of refusing to start.

@@ -11,17 +11,10 @@ internal static class ServerBrowserTests
 
     public static async Task Run()
     {
-        // Two servers with the same label must still go through their own ephemeral broker ports.
-        ServerEntry first = new("SMP", "example.org"), second = new("SMP", "other.example.org", 25567);
-        List<ServerEntry> servers = [first, second];
-        LocalServer[] brokers = [new("SMP", 39701), new("SMP", 39702)];
-        Check(ServersFile.QuickPlayArguments(servers, brokers, second, 763)
-            .SequenceEqual(["--quickPlayMultiplayer", "127.0.0.1:39702"]), "Wrong modern Quick Play target.");
-        Check(ServersFile.QuickPlayArguments(servers, brokers, first, 762)
-            .SequenceEqual(["--server", "127.0.0.1", "--port", "39701"]), "Wrong legacy Quick Play target.");
-        Refused(() => ServersFile.QuickPlayArguments(servers, brokers, first with { Port = 23456 }, 775));
-        Refused(() => ServersFile.QuickPlayArguments(servers, [brokers[0]], first, 775));
-        Refused(() => ServersFile.QuickPlayArguments(servers, [brokers[0], new("other", 42)], second, 775));
+        // Pressing Join in Token Vault starts the game with the server's own address.
+        ServerEntry second = new("SMP", "other.example.org", 25567);
+        Check(ServersFile.QuickPlayArguments(second, 763).SequenceEqual(["--quickPlayMultiplayer", "other.example.org:25567"]), "Wrong modern Quick Play target.");
+        Check(ServersFile.QuickPlayArguments(second, 762).SequenceEqual(["--server", "other.example.org", "--port", "25567"]), "Wrong legacy Quick Play target.");
 
         var valid = await QueryAsync(JsonSerializer.Serialize(new
         {
@@ -84,13 +77,6 @@ internal static class ServerBrowserTests
         try { await query.WaitAsync(TimeSpan.FromSeconds(1)); }
         catch (OperationCanceledException) { return; }
         throw new Exception("A canceled status query should stop without reporting offline.");
-    }
-
-    private static void Refused(Action action)
-    {
-        try { action(); }
-        catch (UserVisibleException) { return; }
-        throw new Exception("Unexpected Quick Play destination was accepted.");
     }
 
     private static void Check(bool condition, string message)
