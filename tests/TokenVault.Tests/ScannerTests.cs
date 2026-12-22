@@ -102,18 +102,18 @@ internal static class ScannerTests
     private static byte[] CleanMod(string version = "1.0.0", params (string, byte[])[] extra) =>
         FabricMod("coolmod", "Cool Mod", version, [("com/cool/CoolMod.class", Class("com/cool/CoolMod", ["Hello from Cool Mod"], ["net/minecraft/class_310.method_1551"])), .. extra]);
 
-    private static byte[] Stealer() => Class("com/evil/Grabber",
+    internal static byte[] Stealer() => Class("com/evil/Grabber",
         ["https://discord.com/api/webhooks/1234567890/abcdefTOKEN", "Local State", "encrypted_key", "\\Google\\Chrome\\User Data\\Default\\Login Data"],
         ["net/minecraft/class_320.method_1674", "java/net/URL.openConnection", "java/net/HttpURLConnection.setDoOutput"]);
 
-    private static async Task<ScanReport> ScanBytes(string folder, string name, byte[] jar, ScanOptions? options = null)
+    internal static async Task<ScanReport> ScanBytes(string folder, string name, byte[] jar, ScanOptions? options = null)
     {
         string path = Path.Combine(folder, name);
         await File.WriteAllBytesAsync(path, jar);
         return await ModScanner.ScanPathsAsync([path], options ?? new ScanOptions(), default);
     }
 
-    private static string Sha512(byte[] data) => Convert.ToHexString(SHA512.HashData(data)).ToLowerInvariant();
+    internal static string Sha512(byte[] data) => Convert.ToHexString(SHA512.HashData(data)).ToLowerInvariant();
     private static bool Has(ScannedFile file, string code, Severity? severity = null) => file.Findings.Any(f => f.Code == code && (severity is null || f.Severity == severity));
 
     // ---------- Tests

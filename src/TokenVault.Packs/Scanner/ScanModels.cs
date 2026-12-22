@@ -27,6 +27,15 @@ public sealed record ScanFinding(string Code, Severity Severity, string Title, s
 // from Modrinth whose recorded hash still matches.
 public sealed record ModOrigin(string ProjectId, string Title, string? Version, string? Slug, string? FileName)
 {
+    // Widely used, and this version has been public long enough for a bad one to be noticed. A hijacked update to a popular
+    // mod is the likeliest way for malware to arrive with a real fingerprint, so popularity alone never counts. A newer
+    // version counts too if it does nothing in question that an older one didn't (ModrinthVerifier.SettleUpdatesAsync).
+    public bool Established { get; init; }
+    public static readonly TimeSpan TimeToNotice = TimeSpan.FromDays(14);
+    public static bool WidelyUsed(long downloads) => downloads >= 100_000;
+    public static bool IsEstablished(long downloads, DateTimeOffset? published, DateTimeOffset now) =>
+        WidelyUsed(downloads) && published is { } date && now - date >= TimeToNotice;
+
     [JsonIgnore] public string? Page => Slug is { Length: > 0 } ? "https://modrinth.com/project/" + Slug : $"https://modrinth.com/project/{ProjectId}";
 }
 

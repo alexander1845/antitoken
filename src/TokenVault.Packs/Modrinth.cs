@@ -12,7 +12,11 @@ public sealed record ModrinthHit(string ProjectId, string Slug, string Title, st
 public sealed record ModrinthFile(string ProjectId, string Title, string FileName, Uri Url, string Sha512, long Size);
 
 // A published version and its files, for provenance checks (see ModScanner).
-public sealed record ModrinthRelease(string ProjectId, string VersionId, string VersionNumber, string Name, IReadOnlyList<ModrinthReleaseFile> Files);
+public sealed record ModrinthRelease(string ProjectId, string VersionId, string VersionNumber, string Name, IReadOnlyList<ModrinthReleaseFile> Files, DateTimeOffset? Published = null)
+{
+    public IReadOnlyList<string> GameVersions { get; init; } = [];
+    public IReadOnlyList<string> Loaders { get; init; } = [];
+}
 public sealed record ModrinthReleaseFile(string FileName, Uri Url, string Sha512, long Size);
 
 // Finds mods on Modrinth (api.modrinth.com, no account or key needed) for an instance's Minecraft version and loader,
@@ -180,17 +184,18 @@ public sealed class ModrinthClient(HttpClient http)
         return matches;
     }
 
-    // Titles and slugs for project ids (one request per 100).
-    public async Task<Dictionary<string, (string Title, string Slug)>> ProjectsAsync(IEnumerable<string> ids, CancellationToken ct)
+    // Titles, slugs and download counts for project ids (one request per 100).
+    public async Task<Dictionary<string, (string Title, string Slug, long Downloads)>> ProjectsAsync(IEnumerable<string> ids, CancellationToken ct)
     {
-        var result = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
+        var result = new Dictionary<string, (string, string, long)>(StringComparer.Ordinal);
         foreach (var chunk in ids.Where(i => Id.IsMatch(i)).Distinct(StringComparer.Ordinal).Chunk(100))
         {
             using var json = await GetJsonAsync("projects?ids=" + Uri.EscapeDataString(JsonSerializer.Serialize(chunk)), ct);
             if (json.RootElement.ValueKind != JsonValueKind.Array) continue;
             foreach (var project in json.RootElement.EnumerateArray())
                 if (Text(project, "id") is { } id && Id.IsMatch(id))
-                    result[id] = (Clean(Text(project, "title") ?? id, 80), Text(project, "slug") is { } slug && Id.IsMatch(slug) ? slug : id);
+                    result[id] = (Clean(Text(project, "title") ?? id, 80), Text(project, "slug") is { } slug && Id.IsMatch(slug) ? slug : id,
+                        project.TryGetProperty("downloads", out var d) && d.ValueKind == JsonValueKind.Number && d.TryGetInt64(out long n) ? n : 0);
         }
         return result;
     }
@@ -215,6 +220,23 @@ public sealed class ModrinthClient(HttpClient http)
         using var json = await GetJsonAsync($"project/{project}/version", ct);
         if (json.RootElement.ValueKind != JsonValueKind.Array) return [];
         return json.RootElement.EnumerateArray().Select(ReleaseOf).OfType<ModrinthRelease>().ToList();
+    }
+
+    // The newest releases of the same project for the same loader that were public before a date, for the same Minecraft
+    // version if there is one. Filtered, because some projects have thousands.
+    public async Task<ModrinthRelease?> EarlierAsync(ModrinthRelease release, DateTimeOffset before, CancellationToken ct)
+    {
+        if (!Id.IsMatch(release.ProjectId)) return null;
+        string List(IReadOnlyList<string> values) => Uri.EscapeDataString(JsonSerializer.Serialize(values));
+        foreach (string filter in new[] { $"&game_versions={List(release.GameVersions)}", "" })
+        {
+            using var json = await GetJsonAsync($"project/{release.ProjectId}/version?include_changelog=false&loaders={List(release.Loaders)}{filter}", ct);
+            if (json.RootElement.ValueKind != JsonValueKind.Array) return null;
+            var earlier = json.RootElement.EnumerateArray().Select(ReleaseOf).OfType<ModrinthRelease>()
+                .Where(r => r.ProjectId == release.ProjectId && r.Files.Count > 0 && r.Published < before).MaxBy(r => r.Published);
+            if (earlier is not null) return earlier;
+        }
+        return null;
     }
 
     // Downloads a published file into memory and checks it against its SHA-512.
@@ -244,7 +266,9 @@ public sealed class ModrinthClient(HttpClient http)
                 !IsCdn(url) || !file.TryGetProperty("size", out var size) || !size.TryGetInt64(out long bytes)) continue;
             files.Add(new(SafeFiles.FileName(name), url, sha512.ToLowerInvariant(), bytes));
         }
-        return new(project, Text(version, "id") ?? "", Clean(Text(version, "version_number") ?? "", 64), Clean(Text(version, "name") ?? "", 80), files);
+        return new(project, Text(version, "id") ?? "", Clean(Text(version, "version_number") ?? "", 64), Clean(Text(version, "name") ?? "", 80), files,
+            version.TryGetProperty("date_published", out var date) && date.ValueKind == JsonValueKind.String && date.TryGetDateTimeOffset(out var published) ? published : null)
+            { GameVersions = Strings(version, "game_versions").ToList(), Loaders = Strings(version, "loaders").ToList() };
     }
 
     private async Task<JsonElement?> NewestAsync(string project, string minecraft, string[] loaders, CancellationToken ct)

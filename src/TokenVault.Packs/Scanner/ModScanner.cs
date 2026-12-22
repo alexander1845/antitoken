@@ -270,6 +270,8 @@ public static class ModScanner
             file.Findings = ScanRules.Evaluate(analysis.Found, analysis.Problems);
             if (fromModrinth)
                 file.Origin = new ModOrigin(input.ProjectId ?? "", file.ModName ?? Path.GetFileName(input.Path), file.ModVersion, null, Path.GetFileName(input.Path));
+            if (quick && file.Change == FileChange.None && last?.Origin is { } confirmed) file.Origin = confirmed; // same bytes that were confirmed before
+            ScanRules.ApplyOrigin(file);
             if (file.Change == FileChange.Changed)
                 file.Findings.Add(new("changed", Severity.Low, "Changed since Token Vault last checked it",
                     "This file's contents are different from the copy Token Vault checked before" + (last?.ModVersion is { } v ? $" (version {v})" : "") +
@@ -367,16 +369,20 @@ internal static class ModrinthVerifier
         var files = report.Files.Where(f => f.Sha512 is not null).ToList();
         var releases = await modrinth.IdentifyAsync(files.Select(f => f.Sha512!), ct);
         var projects = await modrinth.ProjectsAsync(releases.Values.Select(r => r.ProjectId), ct);
+        var updates = new List<(ScannedFile File, ModrinthRelease Release)>();
         foreach (var file in files)
         {
             if (!releases.TryGetValue(file.Sha512!, out var release)) continue;
-            var (title, slug) = projects.TryGetValue(release.ProjectId, out var p) ? p : (file.ModName ?? release.ProjectId, release.ProjectId);
-            file.Origin = new ModOrigin(release.ProjectId, title, release.VersionNumber.Length > 0 ? release.VersionNumber : null, slug, release.Files[0].FileName);
+            var (title, slug, downloads) = projects.TryGetValue(release.ProjectId, out var p) ? p : (file.ModName ?? release.ProjectId, release.ProjectId, 0);
+            file.Origin = new ModOrigin(release.ProjectId, title, release.VersionNumber.Length > 0 ? release.VersionNumber : null, slug, release.Files[0].FileName)
+                { Established = ModOrigin.IsEstablished(downloads, release.Published, DateTimeOffset.UtcNow) };
+            ScanRules.ApplyOrigin(file);
+            if (!file.Origin.Established && ModOrigin.WidelyUsed(downloads) && ScanRules.Unsettled(file.Findings).Count > 0) updates.Add((file, release));
         }
         if (!options.CompareOriginals) return;
+        long downloaded = await SettleUpdatesAsync(updates, modrinth, options, ct);
 
         // Unverified files that say which mod they are: is this a modified copy of a published release?
-        long downloaded = 0;
         var projectCache = new Dictionary<string, (string Id, string Title, string Slug)?>(StringComparer.OrdinalIgnoreCase);
         var releaseCache = new Dictionary<string, IReadOnlyList<ModrinthRelease>>(StringComparer.Ordinal);
         foreach (var file in files.Where(f => f.Origin is null && f.ModId is { Length: > 0 } && f.Entries is not null && f.Verdict != Verdict.Malware).Take(MaxLookups))
@@ -417,6 +423,38 @@ internal static class ModrinthVerifier
             file.Comparison = Compare(found.Title, version, file.Entries!, reference.Entries);
             AddComparisonFinding(file, found.Title, version, found.Slug);
         }
+    }
+
+    // Popular mods update often, so the file someone has is often only days old. If the newest version that has been public
+    // long enough did the same things for the same reasons, the update changed nothing worth asking about. If it didn't,
+    // the finding stays: that is what a hijacked update looks like. Returns how much was downloaded.
+    private static async Task<long> SettleUpdatesAsync(List<(ScannedFile File, ModrinthRelease Release)> updates, ModrinthClient modrinth, ScanOptions options, CancellationToken ct)
+    {
+        long downloaded = 0;
+        foreach (var group in updates.GroupBy(u => u.Release.VersionId + u.File.Sha512, StringComparer.Ordinal).Take(MaxLookups))
+        {
+            ct.ThrowIfCancellationRequested();
+            var (file, release) = group.First();
+            options.Progress?.Report(new("Comparing with an earlier version on Modrinth", null, file.Path));
+            try
+            {
+                if (await modrinth.EarlierAsync(release, DateTimeOffset.UtcNow - ModOrigin.TimeToNotice, ct) is not { } earlier) continue;
+                var published = earlier.Files[0];
+                if (published.Size > MaxOriginal || downloaded + published.Size > MaxDownloads) continue;
+                using var stream = new MemoryStream(await modrinth.DownloadAsync(published, MaxOriginal, ct), writable: false);
+                downloaded += published.Size;
+                var before = JarAnalyzer.Analyze(stream, ct);
+                if (!string.Equals(before.ModId, file.ModId, StringComparison.Ordinal) ||
+                    !ScanRules.SameAs(ScanRules.Unsettled(file.Findings), ScanRules.Evaluate(before.Found, before.Problems))) continue;
+            }
+            catch (Exception ex) when (ex is UserVisibleException or HttpRequestException) { continue; } // can't tell, so the finding stays
+            foreach (var (same, _) in group)
+            {
+                same.Origin = same.Origin! with { Established = true };
+                ScanRules.ApplyOrigin(same);
+            }
+        }
+        return downloaded;
     }
 
     private static readonly string[] Signatures = [".sf", ".rsa", ".dsa", ".ec"];

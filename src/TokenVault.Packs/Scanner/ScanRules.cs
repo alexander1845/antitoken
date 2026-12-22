@@ -17,8 +17,9 @@ internal static class ScanRules
         bool canSend = s.Has(Signal.Network) || s.Has(Signal.Upload) || s.Has(Signal.ExfilHost);
         bool exfilHost = s.HasKind(Signal.ExfilHost, nameof(ThreatIntel.HostKind.DiscordWebhook)) ||
                          s.HasKind(Signal.ExfilHost, nameof(ThreatIntel.HostKind.Telegram)) ||
+                         s.HasKind(Signal.ExfilHost, nameof(ThreatIntel.HostKind.ChatTemplate)) ||
                          s.HasKind(Signal.ExfilHost, nameof(ThreatIntel.HostKind.Catcher));
-        bool stealsSomething = s.Has(Signal.SessionAccess) || s.Has(Signal.SecretPath) || s.Has(Signal.ScreenCapture) || s.Has(Signal.Keylogger) || s.Has(Signal.Webcam);
+        bool stealsSomething = s.Has(Signal.SessionAccess) || s.Has(Signal.SessionHandshake) || s.Has(Signal.SecretPath) || s.Has(Signal.GameAccounts) || s.Has(Signal.ScreenCapture) || s.Has(Signal.Keylogger) || s.Has(Signal.Webcam);
 
         // ---------- Known malware
         if (s.Has(Signal.KnownMalwareFile))
@@ -51,6 +52,16 @@ internal static class ScanRules
                     "This mod reads the game's sign-in token. Very few mods need it: account switchers do, ordinary gameplay and performance mods don't." + StandIn,
                     "Check that the mod's purpose explains this.", Signal.SessionAccess);
         }
+        else if (s.Has(Signal.SessionHandshake))
+            Add("session-handshake", Severity.Medium, "Uses your Minecraft sign-in to prove who you are",
+                "This mod passes the game's sign-in token to Mojang's own check, the one used when you join a server. Mods do this to log you in to their website " +
+                "or chat without a password, and the website never gets the token." + StandIn,
+                "Normal for mods with online features. Check that the mod's page mentions them.", Signal.SessionHandshake);
+        if (s.Has(Signal.GameAccounts))
+            Add("game-accounts", Severity.High, "Looks for saved Minecraft sign-ins",
+                "This mod names files where launchers and account mods keep your Minecraft accounts. Account managers open them to list your accounts; stealers open them to take them. " +
+                "In Token Vault the game's sandbox can't open other launchers' files, but in another launcher it could.",
+                "Don't run it unless managing accounts is what the mod is for and you got it from its official page.", Signal.GameAccounts);
         if (s.Has(Signal.SecretPath))
         {
             var kinds = s.Kinds(Signal.SecretPath).ToHashSet();
@@ -58,7 +69,6 @@ internal static class ScanRules
             {
                 kinds.Contains(nameof(ThreatIntel.SecretKind.Browser)) ? "web browser passwords and cookies" : null,
                 kinds.Contains(nameof(ThreatIntel.SecretKind.Discord)) ? "your Discord sign-in" : null,
-                kinds.Contains(nameof(ThreatIntel.SecretKind.MinecraftLauncher)) ? "other launchers' saved Minecraft sign-ins" : null,
                 kinds.Contains(nameof(ThreatIntel.SecretKind.CryptoWallet)) ? "cryptocurrency wallets" : null,
                 kinds.Contains(nameof(ThreatIntel.SecretKind.OtherApp)) ? "other apps' saved sign-ins" : null
             }.Where(x => x is not null));
@@ -77,15 +87,31 @@ internal static class ScanRules
                     "stolen sign-ins because they're free and anonymous. A few mods use webhooks for crash reports or server chat bridges.",
                     stealsSomething ? "Don't run it: it also reads data that would be worth stealing." : "Check whether the mod's description mentions Discord or Telegram features.",
                     Signal.ExfilHost);
+            else if (kinds.Contains(nameof(ThreatIntel.HostKind.ChatTemplate)))
+                Add("chat-template", stealsSomething ? Severity.High : Severity.Low, "Can post to a Discord or Telegram chat you choose",
+                    "This mod can send messages to a Discord webhook or Telegram bot, but contains no address of its own. Chat bridges work like this: you enter the address in their settings.",
+                    stealsSomething ? "Be careful: it also reads data that would be worth stealing, and the address may be put together while it runs." : "Fine for mods that connect to Discord or Telegram.",
+                    Signal.ExfilHost);
+            // Three codes for one finding, because being published or widely used answers them differently (see ApplyOrigin).
             if (kinds.Contains(nameof(ThreatIntel.HostKind.IpAddress)) || kinds.Contains(nameof(ThreatIntel.HostKind.Tunnel)) || kinds.Contains(nameof(ThreatIntel.HostKind.Catcher)))
-                Add("raw-host", stealsSomething || s.Has(Signal.LoadsCode) ? Severity.High : Severity.Medium, "Connects to an anonymous server",
+                Add(stealsSomething ? "raw-host-theft" : s.Has(Signal.LoadsCode) ? "raw-host-code" : "raw-host",
+                    stealsSomething || s.Has(Signal.LoadsCode) ? Severity.High : Severity.Medium, "Connects to an anonymous server",
                     "This mod contains a bare IP address or a tunnel or request-catching service (such as ngrok or webhook.site) instead of a normal website. " +
                     "Malware uses these to hide where it sends data and where it downloads more code from.",
                     "Be careful. Mods that connect to their own game server sometimes list its address, but most mods don't.", Signal.ExfilHost);
             if (kinds.Contains(nameof(ThreatIntel.HostKind.Paste)) || kinds.Contains(nameof(ThreatIntel.HostKind.FileDrop)))
-                Add("paste-host", s.Has(Signal.LoadsCode) || s.Has(Signal.RunsProcess) ? Severity.High : Severity.Low, "Downloads from a paste or file-sharing site",
+                Add(s.Has(Signal.LoadsCode) || s.Has(Signal.RunsProcess) ? "paste-host-code" : "paste-host",
+                    s.Has(Signal.LoadsCode) || s.Has(Signal.RunsProcess) ? Severity.High : Severity.Low, "Downloads from a paste or file-sharing site",
                     "This mod refers to a paste site or anonymous file host. Malware often keeps its next stage or its server address there so it can be changed later.",
                     "Check what the mod downloads. If it also loads code or starts programs, don't run it.", Signal.ExfilHost);
+            else if (kinds.Contains(nameof(ThreatIntel.HostKind.PasteTemplate)))
+                Add("paste-host", Severity.Low, "Can read text from a paste site",
+                    "This mod recognises links to a paste site, but contains no link of its own. Mods that show text from a link you enter work like this.",
+                    "Fine if the mod shows or loads text from links.", Signal.ExfilHost);
+            if (kinds.Contains(nameof(ThreatIntel.HostKind.FileUpload)))
+                Add("file-upload", stealsSomething ? Severity.High : Severity.Low, "Uploads files to a file-sharing site",
+                    "This mod can upload files to an anonymous file-sharing site. Screenshot mods do this to give you a link to share. Stealers use the same sites to collect what they take.",
+                    stealsSomething ? "Don't run it: it also reads data that would be worth stealing." : "Fine for mods that share screenshots or logs.", Signal.ExfilHost);
         }
         if (s.Has(Signal.ScreenCapture))
             Add("screenshots", canSend ? Severity.High : Severity.Low, "Takes screenshots of your whole screen",
@@ -193,6 +219,9 @@ internal static class ScanRules
             Add("archive-tricks", Severity.Medium, "The archive is built in an unusual way",
                 "The JAR has extra data in front, the same file name twice, or file names that point outside the archive. These tricks make different tools see different contents.",
                 "Download the mod again from its official page.", Signal.PrefixedData, Signal.DuplicateEntries, Signal.UnsafeEntryName);
+        if (s.Has(Signal.RepeatedFiles))
+            Add("repeated-files", Severity.Info, "Contains some files twice",
+                "The same file is stored more than once, which happens when a build merges folders. None of the copies hides different program code.", "Fine.", Signal.RepeatedFiles);
         if (s.Has(Signal.OddNestedJar))
             Add("nested-jar", Severity.Info, "Contains other JAR files in unusual places",
                 "Mods normally bundle their libraries under META-INF. These JARs were scanned too.", "Usually fine.", Signal.OddNestedJar);
@@ -228,5 +257,52 @@ internal static class ScanRules
                 "Download a fresh copy from the official page and scan again.", []));
 
         return findings.OrderByDescending(f => f.Severity).ToList();
+    }
+
+    // ---------- Files confirmed to be exactly what their author published on Modrinth
+
+    // The most a finding can count for once nobody can have tampered with the file. These are abilities that published mods
+    // openly use; what stays out is what only malware does (saved passwords, hidden or downloaded code, commands that hide
+    // or download programs, starting with Windows, known malware), because a bad mod can be published there too.
+    private static readonly Dictionary<string, Severity> Published = new(StringComparer.Ordinal)
+    {
+        ["session-exfil"] = Severity.Medium, ["file-upload"] = Severity.Medium, // still worth asking why, whoever published it
+        ["session-read"] = Severity.Low, ["session-handshake"] = Severity.Low, ["auth-servers"] = Severity.Low,
+        ["shell"] = Severity.Low, ["modifies-jars"] = Severity.Low, ["executable"] = Severity.Low, ["java-agent"] = Severity.Low,
+        ["raw-host"] = Severity.Low, ["chat-template"] = Severity.Low, // alone; combined with loading code or an anonymous server that gets your data it has another code
+        ["hardware-id"] = Severity.Low, ["clipboard"] = Severity.Low, ["archive-tricks"] = Severity.Low,
+        ["process"] = Severity.Info, ["dynamic-code"] = Severity.Info, ["partly-obfuscated"] = Severity.Info, ["not-a-mod"] = Severity.Info
+    };
+
+    // Handling Minecraft accounts is the whole purpose of some mods, and code can't show whether they mean well. What tells
+    // them apart is that many people have run this exact file for a while without it being taken down (ModOrigin.Established).
+    // The same goes for a bare address or a paste link in a mod that also loads code or starts programs somewhere else.
+    // No mod is listed by name. Passwords, Discord and wallets aren't here: no number of downloads explains those.
+    private static readonly string[] SettledByUse = ["session-exfil", "game-accounts", "raw-host-code", "paste-host-code"];
+
+    // What only being established would settle.
+    public static IReadOnlyList<ScanFinding> Unsettled(IEnumerable<ScanFinding> findings) =>
+        findings.Where(f => f.Severity >= Severity.Medium && SettledByUse.Contains(f.Code)).ToList();
+
+    // Nothing new: every such finding was in the older file too, for the same reasons. The class it is in may differ.
+    public static bool SameAs(IReadOnlyList<ScanFinding> now, IReadOnlyList<ScanFinding> before)
+    {
+        static string Reason(string evidence) => evidence[(evidence.LastIndexOf(": ", StringComparison.Ordinal) + 1)..].Trim();
+        return now.All(f => before.FirstOrDefault(b => b.Code == f.Code) is { } old && f.Evidence.Select(Reason).ToHashSet().IsSubsetOf(old.Evidence.Select(Reason)));
+    }
+
+    public static void ApplyOrigin(ScannedFile file)
+    {
+        if (file.Origin is not { } origin) return;
+        file.Findings = file.Findings.Select(f =>
+        {
+            Severity most = origin.Established && SettledByUse.Contains(f.Code) ? Severity.Low : Published.GetValueOrDefault(f.Code, Severity.Critical);
+            return f.Severity <= most ? f : f with
+            {
+                Severity = most,
+                Advice = most == Severity.Medium ? f.Advice
+                    : "This is the exact file its author published on Modrinth, and mods there do this openly. Check the mod's page if it surprises you."
+            };
+        }).OrderByDescending(f => f.Severity).ToList();
     }
 }

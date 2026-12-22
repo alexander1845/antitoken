@@ -35,7 +35,7 @@ internal static class ThreatIntel
 
     // ---------- Hosts that receive stolen data or serve follow-up payloads
 
-    public enum HostKind { None, DiscordWebhook, Telegram, Paste, FileDrop, Tunnel, Catcher, IpAddress }
+    public enum HostKind { None, DiscordWebhook, Telegram, ChatTemplate, Paste, PasteTemplate, FileDrop, FileUpload, Tunnel, Catcher, IpAddress }
 
     private static readonly Regex Url = new(@"(?i)\b(?:https?|wss?|ftp)://([a-z0-9.\-]+|\[[0-9a-f:]+\])(?::(\d{1,5}))?(/[^\s""'<>]*)?",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
@@ -43,6 +43,8 @@ internal static class ThreatIntel
 
     private static readonly string[] PasteHosts = ["pastebin.com", "paste.ee", "hastebin.com", "rentry.co", "rentry.org", "controlc.com", "justpaste.it", "ghostbin.", "pastebin.pl"];
     private static readonly string[] FileDropHosts = ["transfer.sh", "file.io", "gofile.io", "anonfiles.", "catbox.moe", "filebin.net", "bashupload.com", "temp.sh", "0x0.st", "uguu.se"];
+    // Where these sites receive files. Nothing can be downloaded from there, so it is no hiding place for a next stage.
+    private static readonly string[] UploadAddresses = ["catbox.moe/user/api.php", "litterbox.catbox.moe/resources/internals/api.php", "upload.gofile.io/", "api.gofile.io/upload"];
     private static readonly string[] TunnelHosts = ["ngrok.io", "ngrok-free.app", "ngrok.app", "trycloudflare.com", "duckdns.org", "ddns.net", "no-ip.org", "no-ip.biz", "hopto.org", "serveo.net", "localhost.run", "portmap.io", "loca.lt", "zapto.org"];
     private static readonly string[] CatcherHosts = ["webhook.site", "requestbin.", "pipedream.net", "beeceptor.com", "interact.sh", "oast.", "burpcollaborator.net", "canarytokens."];
 
@@ -67,13 +69,22 @@ internal static class ThreatIntel
                 yield return (HostKind.IpAddress, match.Value);
     }
 
+    // Where a value goes in when the text is put together: Java's own marks for "a" + b, and the usual written ones.
+    private static readonly Regex Placeholder = new(@"[\u0001\u0002]|%s|\{\}", RegexOptions.CultureInvariant);
+
     private static HostKind Classify(string host, string path)
     {
         bool Is(string domain) => host == domain || host.EndsWith("." + domain, StringComparison.Ordinal) ||
             domain.EndsWith('.') && (host.StartsWith(domain, StringComparison.Ordinal) || host.Contains("." + domain, StringComparison.Ordinal));
-        if ((Is("discord.com") || Is("discordapp.com")) && Regex.IsMatch(path, @"(?i)^/api/(v\d+/)?webhooks/")) return HostKind.DiscordWebhook;
-        if (Is("api.telegram.org") && path.StartsWith("/bot", StringComparison.OrdinalIgnoreCase)) return HostKind.Telegram;
-        if (PasteHosts.Any(Is)) return HostKind.Paste;
+        // An address with an id and a secret posts to one chat the author chose. Without them it is the pattern every Discord
+        // library and chat bridge contains, filled in with the address the player sets.
+        if ((Is("discord.com") || Is("discordapp.com")) && Regex.IsMatch(path, @"(?i)^/api/(v\d+/)?webhooks/"))
+            return Regex.IsMatch(path, @"(?i)^/api/(v\d+/)?webhooks/\d+/[\w-]") ? HostKind.DiscordWebhook : HostKind.ChatTemplate;
+        if (Is("api.telegram.org") && path.StartsWith("/bot", StringComparison.OrdinalIgnoreCase))
+            return Regex.IsMatch(path, @"(?i)^/bot\d+:[\w-]") ? HostKind.Telegram : HostKind.ChatTemplate;
+        if (UploadAddresses.Any(u => (host + path).StartsWith(u, StringComparison.OrdinalIgnoreCase))) return HostKind.FileUpload;
+        // "https://pastebin.com/raw/" alone names no paste: mods that show text from a link you enter recognise the site by it.
+        if (PasteHosts.Any(Is)) return Placeholder.Replace(path, "").Trim('/').ToLowerInvariant() is "" or "raw" or "raw.php" or "r" or "api" ? HostKind.PasteTemplate : HostKind.Paste;
         if (FileDropHosts.Any(Is)) return HostKind.FileDrop;
         if (TunnelHosts.Any(Is)) return HostKind.Tunnel;
         if (CatcherHosts.Any(Is)) return HostKind.Catcher;
@@ -109,7 +120,10 @@ internal static class ThreatIntel
         (SecretKind.MinecraftLauncher, ["polymc", "accounts.json"]),
         (SecretKind.MinecraftLauncher, ["multimc", "accounts.json"]),
         (SecretKind.MinecraftLauncher, ["badlion", "accounts"]),
-        (SecretKind.Browser, ["login data"]),
+        // Chrome's password file as a whole path segment, not the words in a sentence.
+        (SecretKind.Browser, ["\nlogin data\n"]),
+        (SecretKind.Browser, ["\\login data"]),
+        (SecretKind.Browser, ["/login data"]),
         (SecretKind.Browser, ["local state", "encrypted_key"]),
         (SecretKind.Browser, ["logins.json", "key4.db"]),
         (SecretKind.Browser, ["google\\chrome\\user data"]),
@@ -120,9 +134,20 @@ internal static class ThreatIntel
         (SecretKind.Browser, ["microsoft\\edge\\user data"]),
         (SecretKind.Browser, ["mozilla\\firefox\\profiles"]),
         (SecretKind.Discord, ["discord", "leveldb"]),
-        (SecretKind.Discord, ["discordcanary"]),
-        (SecretKind.Discord, ["discordptb"]),
-        (SecretKind.Discord, ["dqw4w9wgxcq"]),
+        (SecretKind.Discord, ["discord", "local storage"]),
+        // The profile folders of Discord's test builds. "com.discordapp.DiscordCanary" is only
+        // the Flatpak id that Rich Presence libraries use to find Discord's socket, and the bare word is their name for it.
+        (SecretKind.Discord, ["\ndiscordcanary\n", "appdata"]),
+        (SecretKind.Discord, ["\\discordcanary"]),
+        (SecretKind.Discord, ["/discordcanary"]),
+        (SecretKind.Discord, ["\ndiscordptb\n", "appdata"]),
+        (SecretKind.Discord, ["\\discordptb"]),
+        (SecretKind.Discord, ["/discordptb"]),
+        // Discord marks an encrypted token with a joke: the id of a famous music video and a colon. Without the colon it is
+        // usually just a link to the video.
+        (SecretKind.Discord, ["dqw4w9wgxcq:"]),
+        (SecretKind.Discord, ["\ndqw4w9wgxcq\n", "leveldb"]),
+        (SecretKind.Discord, ["\ndqw4w9wgxcq\n", "local state"]),
         (SecretKind.Discord, ["[\\w-]{24"]),
         (SecretKind.Discord, ["mfa\\.[\\w-]{84"]),
         (SecretKind.CryptoWallet, ["wallet.dat"]),
@@ -137,24 +162,44 @@ internal static class ThreatIntel
         (SecretKind.OtherApp, [".ssh", "id_rsa"]),
     ];
 
-    // Matched against all of a JAR's strings together (lower case), so a path split across constants still counts.
-    public static IEnumerable<(SecretKind Kind, string Evidence)> SecretPaths(string allStringsLower)
+    // Matched against the strings of related classes together (lower case, one per line, starting with a line break), so
+    // a path split across constants still counts. Never against a whole JAR: unrelated words from unrelated libraries
+    // ("multimc" in one, "accounts.json" in another) would add up to a path that no code contains.
+    public static IEnumerable<(SecretKind Kind, string Evidence)> SecretPaths(string stringsLower)
     {
         foreach (var (kind, parts) in Secrets)
-            if (parts.All(p => allStringsLower.Contains(p, StringComparison.Ordinal)))
-                yield return (kind, string.Join(" + ", parts));
+            if (parts.All(p => stringsLower.Contains(p, StringComparison.Ordinal)))
+                yield return (kind, string.Join(" + ", parts.Select(p => p.Trim('\n', '\\', '/'))));
     }
+
+    // SSH and Git libraries name the default key files. That says nothing about the mod bundling them.
+    private static readonly string[] SshLibraries = ["org/eclipse/jgit/", "com/jcraft/jsch/", "org/apache/sshd/", "net/schmizz/sshj/"];
+    public static bool IsSshLibrary(string className) => SshLibraries.Any(p => className.StartsWith(p, StringComparison.Ordinal));
 
     // ---------- Commands
 
     // Command lines that download and run something, hide a file or disable protection. Always reported, wherever they appear.
     public static readonly string[] MaliciousCommands =
     [
-        "-encodedcommand", "powershell -e ", "powershell -enc", "invoke-webrequest", "invoke-expression", "downloadstring(",
-        "downloadfile(", "iex(", "iex (", "certutil -urlcache", "certutil.exe -urlcache", "bitsadmin /transfer", "mshta ", "mshta.exe",
+        "invoke-webrequest", "downloadstring(", "downloadfile(", "certutil -urlcache", "certutil.exe -urlcache", "bitsadmin /transfer", "mshta ", "mshta.exe",
         "regsvr32 /s /n /u /i:", "add-mppreference", "set-mppreference", "vssadmin delete", "attrib +h +s", "| bash", "|bash",
         "chmod +x /tmp", "curl -s http", "wget -q", "-windowstyle hidden", "-w hidden"
     ];
+
+    // PowerShell takes a script as Base64, which is also the usual way around its quoting rules. It hides something only when
+    // the script itself is in the file as Base64 instead of readable text.
+    private static readonly Regex EncodedScript = new(@"(?i)powershell(\.exe)?\b.*\s-e(c|nc|ncodedcommand)?\s+[""']?[a-z0-9+/]{4,}", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+    public static bool HasEncodedScript(string text)
+    {
+        try { return text.Length < 256 * 1024 && EncodedScript.IsMatch(text); }
+        catch (RegexMatchTimeoutException) { return true; }
+    }
+    public static bool TakesEncodedScript(string lower) => lower.Trim() is "-encodedcommand" or "-enc" or "-ec" || lower.Contains("-encodedcommand", StringComparison.Ordinal) ||
+        lower.Contains("powershell", StringComparison.Ordinal) && lower.Contains(" -enc", StringComparison.Ordinal);
+
+    // Running text as a script is ordinary; running text that was just downloaded or decoded is not.
+    public static readonly string[] RunsText = ["invoke-expression", "iex(", "iex (", "| iex", "|iex"];
+    public static readonly string[] FetchesText = ["http://", "https://", "webclient", "invoke-restmethod", "frombase64string", "downloaddata"];
 
     // Ways to start a shell. Fine in a few legitimate tools, so these only count together with process creation.
     public static readonly string[] Shells =

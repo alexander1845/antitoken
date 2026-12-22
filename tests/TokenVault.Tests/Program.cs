@@ -65,7 +65,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("usage statistics: fixed vocabulary, project keys only", TelemetryTests),
     ("one-click pack sharing, private files, exact downloads, review, update and rollback", PackSyncTests.Run),
     ("Modrinth: compatible versions, dependencies, checksums, CDN only", ModrinthTests),
-    ("mod scanner: class parsing, threat rules, packs, Modrinth provenance, change alerts, quarantine", ScannerTests.Run)
+    ("mod scanner: class parsing, threat rules, packs, Modrinth provenance, change alerts, quarantine", ScannerTests.Run),
+    ("scanner precision: popular mods stay quiet, their malicious twins don't", ScannerPrecisionTests.Run)
 };
 // --only <text> or --except <text>: run part of the suite, for example in parallel.
 if (args.Length == 2 && args[0] is ("--only" or "--except"))
@@ -1141,6 +1142,7 @@ sealed class MockModrinth(byte[] file) : HttpMessageHandler
     public List<string> Requests { get; } = [];
     public List<string> Bodies { get; } = [];
     public string this[string path] { set => routes[path] = value; }
+    public byte[]? Earlier { get; init; } // served for files whose name starts with "earlier"
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var url = request.RequestUri!;
@@ -1151,7 +1153,7 @@ sealed class MockModrinth(byte[] file) : HttpMessageHandler
 
     private HttpResponseMessage Respond(Uri url)
     {
-        if (url.Host == "cdn.modrinth.com") return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(file) };
+        if (url.Host == "cdn.modrinth.com") return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Earlier is not null && url.AbsolutePath.Contains("/earlier") ? Earlier : file) };
         if (url.Host == "api.modrinth.com" && routes.TryGetValue(url.AbsolutePath["/v2/".Length..], out var json))
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) };
         return new HttpResponseMessage(HttpStatusCode.NotFound);
