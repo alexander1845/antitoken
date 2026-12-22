@@ -39,7 +39,7 @@ Vanilla and Fabric are the best tested. Quilt, Forge and NeoForge work too.
 
 - Install mods from Modrinth, with the other mods they need
 - Drop in `.jar` files or modpacks from Modrinth, CurseForge, Prism and MultiMC
-- Send your mods to a friend with a code
+- Send your mods and configs to your friends easily with just a code
 - See who's online on your servers and join in one click
 - Scan any mod, or every launcher on your PC
 
@@ -47,7 +47,7 @@ Vanilla and Fabric are the best tested. Quilt, Forge and NeoForge work too.
 
 A bad mod can't take your login, but **while the game is open** it can:
 
-- join servers, chat and trade as you, or let someone else play through your connection. Press **Disconnect** in Token
+- join servers, chat and trade as you (on the open minecraft window on your pc). Press **Disconnect** in Token
   Vault to end it and block new joins until you restart the game.
 - copy your chat-signing key (1.19+), which works for about two days. You can turn signed chat off in
   **Settings → Advanced**.
